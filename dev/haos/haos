@@ -1,0 +1,233 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+ROOT=$(cd "$HERE/../.." && pwd)
+cd "$ROOT"
+
+DIR=${HAOS_DIR:-"$ROOT/.local/haos"}
+mkdir -p "$DIR"
+DIR=$(cd "$DIR" && pwd)
+chmod 700 "$DIR"
+
+PORT=${HAOS_WEB_PORT:-18123}
+SSH_PORT=${HAOS_SSH_PORT:-22222}
+CPUS=${HAOS_CPUS:-2}
+MEMORY=${HAOS_MEMORY:-4096}
+FIRMWARE=${HAOS_FIRMWARE:-/usr/share/ovmf/OVMF.fd}
+REMOTE_DIR=${HAOS_LOCAL_APPS_DIR:-/mnt/data/supervisor/apps/local}
+
+SSH_OPTS=(
+  -i "$DIR/id_ed25519" -p "$SSH_PORT" -o IdentitiesOnly=yes -o BatchMode=yes
+  -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+  -o GlobalKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=3
+)
+
+vm_running() {
+  [[ -f "$DIR/qemu.pid" ]] || return 1
+  local pid
+  pid=$(<"$DIR/qemu.pid")
+
+  [[ $pid =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null &&
+    [[ -r /proc/$pid/cmdline ]] &&
+    tr '\0' ' ' < "/proc/$pid/cmdline" | grep -F -- "$DIR/qemu.pid" >/dev/null
+}
+
+require_stopped() {
+  if vm_running; then
+    echo 'VM is running; shut it down first.' >&2
+    exit 1
+  fi
+}
+
+need() {
+  command -v "$1" >/dev/null || { echo "Missing dependency: $1" >&2; exit 1; }
+}
+
+vm_ssh() {
+  # Commands are intentionally constructed by callers.
+  # shellcheck disable=SC2029
+  ssh "${SSH_OPTS[@]}" root@127.0.0.1 "$@"
+}
+
+init_image() {
+  local version=${1:?Usage: haos setup VERSION}
+  local archive
+  require_stopped
+
+  [[ $version =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo 'Invalid version' >&2; exit 1; }
+  for tool in curl xz qemu-img ssh-keygen mformat mcopy; do need "$tool"; done
+  [[ ! -e "$DIR/prepared.qcow2" ]] || { echo 'Prepared image already exists.' >&2; exit 1; }
+
+  if [[ -e "$DIR/official.qcow2" ]]; then
+    [[ -f "$DIR/version" && $(<"$DIR/version") == "$version" ]] || { echo 'Existing base version does not match.' >&2; exit 1; }
+    echo "Reusing HAOS $version base image."
+  else
+    archive="$DIR/haos-$version.qcow2.xz"
+    curl --fail --location --retry 3 -o "$archive.part" "https://github.com/home-assistant/operating-system/releases/download/$version/haos_ova-$version.qcow2.xz"
+    mv "$archive.part" "$archive"
+    xz -dc "$archive" > "$DIR/official.qcow2.tmp"
+    qemu-img info "$DIR/official.qcow2.tmp"
+    mv "$DIR/official.qcow2.tmp" "$DIR/official.qcow2"
+    chmod 400 "$DIR/official.qcow2"
+    printf '%s\n' "$version" > "$DIR/version"
+  fi
+
+  qemu-img create -f qcow2 -F qcow2 -b "$DIR/official.qcow2" "$DIR/prepared.qcow2"
+  [[ -f "$DIR/id_ed25519" ]] || ssh-keygen -q -t ed25519 -N '' -f "$DIR/id_ed25519"
+  truncate -s 16M "$DIR/config.img"
+  mformat -i "$DIR/config.img" -v CONFIG ::
+  mcopy -i "$DIR/config.img" "$DIR/id_ed25519.pub" ::authorized_keys
+}
+
+start_vm() {
+  local mode=$1 disk
+  local -a extra=()
+  require_stopped
+  need qemu-system-x86_64
+  [[ -r "$FIRMWARE" ]] || { echo "UEFI firmware not found: $FIRMWARE" >&2; exit 1; }
+
+  if [[ $mode == prepare ]]; then
+    [[ ! -e "$DIR/frozen" ]] || { echo 'Prepared image is frozen.' >&2; exit 1; }
+    disk="$DIR/prepared.qcow2"
+    extra=(-drive "file=$DIR/config.img,format=raw,if=virtio,readonly=on")
+  else
+    [[ -f "$DIR/frozen" ]] || { echo 'Run setup first.' >&2; exit 1; }
+    disk="$DIR/working.qcow2"
+  fi
+
+  [[ -f "$disk" ]] || { echo "Missing disk: $disk" >&2; exit 1; }
+  qemu-system-x86_64 -machine pc,accel=kvm -cpu host -smp "$CPUS" -m "$MEMORY" \
+    -bios "$FIRMWARE" -drive "file=$disk,if=virtio,format=qcow2" "${extra[@]}" \
+    -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:$PORT-:80,hostfwd=tcp:127.0.0.1:$SSH_PORT-:22222" \
+    -device virtio-net-pci,netdev=net0 -display none -serial "file:$DIR/serial.log" \
+    -daemonize -pidfile "$DIR/qemu.pid"
+
+  echo "VM started. HA: http://127.0.0.1:$PORT/; serial log: $DIR/serial.log"
+}
+
+stop_vm() {
+  vm_running || { echo 'VM is not running.' >&2; exit 1; }
+  vm_ssh 'ha host shutdown'
+}
+
+token_ready() {
+  [[ -s "$DIR/api-token" ]] &&
+    curl -fsS --max-time 3 -H "Authorization: Bearer $(<"$DIR/api-token")" "http://127.0.0.1:$PORT/api/"
+}
+
+ha_ready() {
+  curl -fsS --max-time 3 "http://127.0.0.1:$PORT/api/onboarding" || token_ready
+}
+
+wait_for() {
+  local name=$1
+  shift
+  echo "Waiting for $name..."
+
+  for ((i=0; i<180; i++)); do
+    if "$@" >/dev/null 2>&1; then return 0; fi
+    if ! vm_running; then echo 'VM stopped unexpectedly. Check serial.log.' >&2; return 1; fi
+    sleep 2
+  done
+
+  echo "Timed out waiting for $name." >&2
+  return 1
+}
+
+setup() {
+  if [[ -f "$DIR/frozen" ]]; then
+    echo 'Preparation already complete.'
+    if ! vm_running; then start_vm working; fi
+    return
+  fi
+
+  if [[ ! -f "$DIR/prepared.qcow2" ]]; then init_image "${1:-}"; fi
+  if ! vm_running; then start_vm prepare; fi
+
+  wait_for 'Home Assistant onboarding API' ha_ready
+  wait_for 'developer SSH' vm_ssh true
+
+  if ! token_ready >/dev/null 2>&1; then
+    node "$HERE/onboard.mjs"
+  else
+    echo 'Existing API token verified.'
+  fi
+
+  token_ready >/dev/null || { echo 'API token verification failed.' >&2; exit 1; }
+  stop_vm
+  for ((i=0; i<90; i++)); do if ! vm_running; then break; fi; sleep 2; done
+  require_stopped
+
+  [[ ! -e "$DIR/working.qcow2" ]] || { echo 'Working image already exists.' >&2; exit 1; }
+  chmod 400 "$DIR/prepared.qcow2"
+  qemu-img create -f qcow2 -F qcow2 -b "$DIR/prepared.qcow2" "$DIR/working.qcow2"
+  touch "$DIR/frozen"
+  start_vm working
+  echo 'Setup complete. The working VM is starting.'
+}
+
+reset_vm() {
+  require_stopped
+  [[ -f "$DIR/frozen" && -f "$DIR/working.qcow2" ]] || { echo 'No working image.' >&2; exit 1; }
+  echo 'Deleting working VM data, including credentials.'
+  rm "$DIR/working.qcow2"
+  qemu-img create -f qcow2 -F qcow2 -b "$DIR/prepared.qcow2" "$DIR/working.qcow2"
+}
+
+sync_app() {
+  [[ $REMOTE_DIR =~ ^/[a-zA-Z0-9_./-]+$ && $REMOTE_DIR != *..* ]] || { echo 'Invalid HAOS_LOCAL_APPS_DIR' >&2; exit 1; }
+
+  # The validated remote path is intentionally expanded on the client.
+  # shellcheck disable=SC2029
+  tar -C "$ROOT/home-pi-app" --exclude='./node_modules' --exclude='./dist' --exclude='./data' --exclude='./.git' -cf - . |
+    vm_ssh "set -eu
+      mkdir -p '$REMOTE_DIR'
+      stage=\$(mktemp -d '$REMOTE_DIR/.home_pi.XXXXXX')
+      trap 'rm -rf \"\$stage\"' EXIT
+      tar -xf - -C \"\$stage\"
+      rm -rf '$REMOTE_DIR/home_pi'
+      mv \"\$stage\" '$REMOTE_DIR/home_pi'
+      trap - EXIT"
+
+  echo 'Refreshing app store...'
+  vm_ssh 'ha store reload'
+
+  local app_info installed
+  app_info=$(vm_ssh 'ha apps info local_home_pi --raw-json')
+  installed=$(printf '%s' "$app_info" | node -e '
+    let input = "";
+    process.stdin.on("data", chunk => input += chunk);
+    process.stdin.on("end", () => {
+      const result = JSON.parse(input);
+      const app = result.data;
+      if (result.result !== "ok" || !app || (typeof app.installed !== "boolean" && typeof app.version !== "string")) {
+        console.error("Cannot determine app installation state");
+        process.exit(1);
+      }
+      console.log(typeof app.installed === "boolean" ? app.installed : true);
+    });')
+
+  if [[ $installed == true ]]; then
+    echo 'Rebuilding app...'
+    vm_ssh 'ha apps rebuild --force local_home_pi'
+  else
+    echo 'Installing app...'
+    vm_ssh 'ha apps install local_home_pi'
+  fi
+
+  vm_ssh 'ha apps start local_home_pi'
+  echo 'App started.'
+}
+
+case ${1:-} in
+  setup) setup "${2:-}" ;;
+  start) start_vm working ;;
+  stop) stop_vm ;;
+  status) if vm_running; then echo "Running (PID $(<"$DIR/qemu.pid"))"; else echo 'Stopped'; fi ;;
+  reset) reset_vm ;;
+  sync) sync_app ;;
+  logs) vm_ssh 'ha apps logs -f local_home_pi' ;;
+  ssh) shift; exec ssh "${SSH_OPTS[@]}" root@127.0.0.1 "$@" ;;
+  *) echo 'Usage: haos {setup VERSION|start|stop|status|reset|sync|logs|ssh [command...]}' >&2; exit 1 ;;
+esac

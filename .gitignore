@@ -1,0 +1,4 @@
+/.local/
+/home-pi-app/node_modules/
+/home-pi-app/data/
+/home-pi-app/dist/

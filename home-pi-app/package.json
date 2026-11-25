@@ -1,0 +1,30 @@
+{
+  "name": "home-pi",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts",
+    "start": "node dist/index.js",
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "check:biome": "biome check --write --error-on-warnings src test public",
+    "check:types": "tsc --noEmit -p tsconfig.check.json",
+    "check": "npm run check:biome && npm run check:types"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.6.0",
+    "@fastify/static": "^10.1.12",
+    "fastify": "^5.12.8"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@types/node": "^26.6.6",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}
