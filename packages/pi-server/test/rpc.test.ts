@@ -3,7 +3,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { createAccess } from "../../../home-pi-app/src/access.js";
 import { DirectoryConfigStore } from "../src/config-store.js";
 import { createServer } from "../src/index.js";
 
@@ -14,7 +13,10 @@ test("internal RPC is unauthenticated but cannot access configuration", async ()
 	const app = await createServer({
 		store,
 		publicDir: resolve("packages/pi-web/public"),
-		access: createAccess(false, async () => false),
+		access: {
+			allowRequest: (req) => req.url.startsWith("/rpc/"),
+			authorize: () => true,
+		},
 		runtime: {
 			prompt: async () => ({}),
 			conversation: async (_text, id) => {

@@ -17,7 +17,7 @@ test("server accepts a non-filesystem config store", async () => {
 		store,
 		runtime: { prompt: async () => ({}) },
 		publicDir: resolve("packages/pi-web/public"),
-		access: { allowRequest: () => true, authorized: () => true },
+		access: { allowRequest: () => true, authorize: () => true },
 	});
 	try {
 		const saved = await app.inject({

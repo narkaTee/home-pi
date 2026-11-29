@@ -3,11 +3,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { createAccess } from "../../../home-pi-app/src/access.js";
-import { DirectoryConfigStore } from "../src/config-store.js";
-import { createServer } from "../src/index.js";
+import { createServer, DirectoryConfigStore } from "@home-pi/pi-server";
+import { createAccess } from "../src/access.js";
 
-test("ingress editor requires verified administrator and fails closed", async () => {
+test("editor requires verified administrator and fails closed", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "home-pi-admin-"));
 	const store = new DirectoryConfigStore(dir);
 	await store.init();

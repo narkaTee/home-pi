@@ -12,18 +12,26 @@ export interface ConfigStore {
 	save(name: string, value: unknown): Promise<void>;
 }
 
-type Access = {
+export type Operation =
+	| "conversation"
+	| "configuration:read"
+	| "configuration:write";
+
+export interface AccessPolicy {
 	allowRequest(
 		req: import("fastify").FastifyRequest,
 	): boolean | Promise<boolean>;
-	authorized(req: import("fastify").FastifyRequest): boolean | Promise<boolean>;
-};
+	authorize(
+		req: import("fastify").FastifyRequest,
+		operation: Operation,
+	): boolean | Promise<boolean>;
+}
 
 export async function createServer(options: {
 	store: ConfigStore;
 	runtime: PromptRuntime;
 	publicDir: string;
-	access: Access;
+	access: AccessPolicy;
 }) {
 	const app = Fastify({ bodyLimit: 1024 * 1024, logger: false });
 
@@ -36,11 +44,13 @@ export async function createServer(options: {
 			return reply.code(403).send({ error: "Forbidden" });
 	});
 
-	const authorized = options.access.authorized;
+	const authorized = options.access.authorize;
 
 	app.post<{ Body: { text?: unknown; sessionId?: unknown } }>(
 		"/rpc/conversation",
 		async (req, reply) => {
+			if (!(await authorized(req, "conversation")))
+				return reply.code(403).send({ error: "Forbidden" });
 			if (
 				!req.body ||
 				typeof req.body.text !== "string" ||
@@ -73,7 +83,7 @@ export async function createServer(options: {
 	);
 
 	app.get("/api/editor", async (req, reply) =>
-		(await authorized(req))
+		(await authorized(req, "configuration:read"))
 			? { enabled: true }
 			: reply.code(403).send({ error: "Editor disabled" }),
 	);
@@ -81,7 +91,7 @@ export async function createServer(options: {
 	app.get<{ Params: { name: string } }>(
 		"/api/files/:name",
 		async (req, reply) => {
-			if (!(await authorized(req)))
+			if (!(await authorized(req, "configuration:read")))
 				return reply.code(403).send({ error: "Editor disabled" });
 
 			try {
@@ -97,7 +107,7 @@ export async function createServer(options: {
 	app.put<{ Params: { name: string } }>(
 		"/api/files/:name",
 		async (req, reply) => {
-			if (!(await authorized(req)))
+			if (!(await authorized(req, "configuration:write")))
 				return reply.code(403).send({ error: "Editor disabled" });
 
 			try {
@@ -112,7 +122,7 @@ export async function createServer(options: {
 	app.post<{ Body: { prompt?: unknown } }>(
 		"/api/prompt",
 		async (req, reply) => {
-			if (!(await authorized(req)))
+			if (!(await authorized(req, "conversation")))
 				return reply.code(403).send({ error: "Forbidden" });
 
 			if (

@@ -4,12 +4,12 @@
   "type": "module",
   "workspaces": [
     "packages/*",
-    "home-pi-app"
+    "apps/*"
   ],
   "scripts": {
-    "build": "npm run build -w @home-pi/pi-runtime && npm run build -w @home-pi/pi-server && npm run build -w @home-pi/app",
-    "test": "npm run build && tsx --test packages/pi-server/test/*.test.ts",
-    "check:biome": "biome check --write --error-on-warnings packages/pi-runtime/src packages/pi-server/src packages/pi-server/test packages/pi-web/public home-pi-app/src",
+    "build": "npm run build -w @home-pi/pi-runtime && npm run build -w @home-pi/pi-server && npm run build -w @home-pi/app && npm run build -w @home-pi/standalone-server",
+    "test": "npm run build && tsx --test packages/pi-server/test/*.test.ts apps/home-pi/test/*.test.ts",
+    "check:biome": "biome check --write --error-on-warnings packages/pi-runtime/src packages/pi-server/src packages/pi-server/test packages/pi-web apps/home-pi/src apps/home-pi/test apps/pi-server/src",
     "check:types": "npm run build",
     "check": "npm run check:biome && npm run check:types"
   },

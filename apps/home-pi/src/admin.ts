@@ -1,4 +1,4 @@
-export type AdminVerifier = (userId: string) => Promise<boolean>;
+import type { AdminVerifier } from "./access.js";
 
 /** Supervisor's Core proxy authenticates the app as an administrator. */
 export function createAdminVerifier(token: string | undefined): AdminVerifier {

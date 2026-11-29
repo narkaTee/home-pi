@@ -3,6 +3,7 @@ import {
 	DirectoryConfigStore,
 	PiService,
 } from "@home-pi/pi-server";
+import { publicDir } from "@home-pi/pi-web";
 import { createAccess } from "./access.js";
 import { createAdminVerifier } from "./admin.js";
 
@@ -16,7 +17,7 @@ await store.init();
 const app = await createServer({
 	store,
 	runtime: new PiService(store, { agentDir: store.dir, cwd: process.cwd() }),
-	publicDir: "../packages/pi-web/public",
+	publicDir,
 	access: createAccess(
 		standalone,
 		createAdminVerifier(process.env.SUPERVISOR_TOKEN),

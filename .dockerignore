@@ -1,0 +1,7 @@
+**/node_modules
+**/dist
+**/data
+.local
+pi-data
+.git
+custom_components

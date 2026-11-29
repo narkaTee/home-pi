@@ -9,7 +9,7 @@ From the repository root with Node.js 24:
 ```sh
 npm ci
 npm run build
-cd home-pi-app
+cd apps/home-pi
 HOME_PI_STANDALONE=1 npm run dev
 ```
 

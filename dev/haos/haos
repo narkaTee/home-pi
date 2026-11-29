@@ -181,11 +181,11 @@ sync_app() {
   local build_context
   build_context=$(mktemp -d)
   cp "$ROOT/package.json" "$ROOT/package-lock.json" "$build_context/"
-  mkdir -p "$build_context/home-pi-app" "$build_context/packages"
-  tar -C "$ROOT/home-pi-app" --exclude='./node_modules' --exclude='./dist' --exclude='./data' -cf - . | tar -C "$build_context/home-pi-app" -xf -
+  mkdir -p "$build_context/apps" "$build_context/packages"
+  tar -C "$ROOT/apps" --exclude='node_modules' --exclude='dist' --exclude='data' -cf - . | tar -C "$build_context/apps" -xf -
   tar -C "$ROOT/packages" --exclude='node_modules' --exclude='dist' -cf - . | tar -C "$build_context/packages" -xf -
-  rm -f "$build_context/home-pi-app/config.yaml"
-  cp "$ROOT/home-pi-app/Dockerfile" "$ROOT/home-pi-app/config.yaml" "$ROOT/home-pi-app/.dockerignore" "$build_context/"
+  rm -f "$build_context/apps/home-pi/config.yaml"
+  cp "$ROOT/apps/home-pi/Dockerfile" "$ROOT/apps/home-pi/config.yaml" "$ROOT/.dockerignore" "$build_context/"
   # The validated remote path is intentionally expanded on the client.
   # shellcheck disable=SC2029
   tar -C "$build_context" -cf - . |

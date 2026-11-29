@@ -1,6 +1,6 @@
 import type { FastifyRequest } from "fastify";
 
-type AdminVerifier = (id: string) => Promise<boolean>;
+export type AdminVerifier = (id: string) => Promise<boolean>;
 
 export function createAccess(standalone: boolean, isAdmin: AdminVerifier) {
 	return {
@@ -9,11 +9,20 @@ export function createAccess(standalone: boolean, isAdmin: AdminVerifier) {
 			return (
 				req.url.split("?")[0] === "/rpc/conversation" ||
 				standalone ||
+				// only allow requests from the Homeassistant supervisor
 				address === "172.30.32.2" ||
 				address === "::ffff:172.30.32.2"
 			);
 		},
-		async authorized(req: FastifyRequest) {
+		async authorize(
+			req: FastifyRequest,
+			operation: import("@home-pi/pi-server").Operation,
+		) {
+			if (
+				operation === "conversation" &&
+				req.url.split("?")[0] === "/rpc/conversation"
+			)
+				return true;
 			if (standalone) {
 				const host = req.headers.host;
 				return (
