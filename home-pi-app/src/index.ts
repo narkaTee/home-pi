@@ -1,10 +1,13 @@
-import { ConfigStore, PiRuntime } from "@home-pi/pi-runtime";
-import { createServer } from "@home-pi/pi-server";
+import {
+	createServer,
+	DirectoryConfigStore,
+	PiService,
+} from "@home-pi/pi-server";
 import { createAccess } from "./access.js";
 import { createAdminVerifier } from "./admin.js";
 
 const standalone = process.env.HOME_PI_STANDALONE === "1";
-const store = new ConfigStore(
+const store = new DirectoryConfigStore(
 	process.env.HOME_PI_AGENT_DIR || (standalone ? "./data" : "/data/agent"),
 );
 
@@ -12,7 +15,7 @@ await store.init();
 
 const app = await createServer({
 	store,
-	runtime: new PiRuntime(store),
+	runtime: new PiService(store, { agentDir: store.dir, cwd: process.cwd() }),
 	publicDir: "../packages/pi-web/public",
 	access: createAccess(
 		standalone,

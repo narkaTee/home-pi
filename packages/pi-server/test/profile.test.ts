@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseProfile } from "@home-pi/pi-runtime";
+import { parseProfile } from "../src/profile-validation.js";
 
 test("profile validates required fields and rejects unsupported tools", () => {
 	const profile = {

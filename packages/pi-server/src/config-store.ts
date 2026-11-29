@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { ConfigStore } from "./index.js";
 
 const allowed = new Set([
 	"auth.json",
@@ -9,7 +10,7 @@ const allowed = new Set([
 	"profile.json",
 ]);
 
-export class ConfigStore {
+export class DirectoryConfigStore implements ConfigStore {
 	constructor(readonly dir: string) {}
 
 	async init() {

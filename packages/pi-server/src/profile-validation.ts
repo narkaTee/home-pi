@@ -1,13 +1,12 @@
-export interface Profile {
+import type { Profile } from "@home-pi/pi-runtime";
+
+export interface StoredProfile extends Profile {
 	version: 1;
-	defaultProvider: string;
-	defaultModel: string;
 	systemPrompt: string;
-	tools: string[];
 }
 
 /** The first profile format intentionally supports no enabled tools. */
-export function parseProfile(value: unknown): Profile {
+export function parseProfile(value: unknown): StoredProfile {
 	if (!value || typeof value !== "object" || Array.isArray(value))
 		throw new Error("Profile must be an object");
 	const data = value as Record<string, unknown>;

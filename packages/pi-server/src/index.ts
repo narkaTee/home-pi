@@ -1,7 +1,16 @@
 import { resolve } from "node:path";
 import staticFiles from "@fastify/static";
-import type { ConfigStore, PromptRuntime } from "@home-pi/pi-runtime";
+import type { PromptRuntime } from "./pi-service.js";
+
+export { DirectoryConfigStore } from "./config-store.js";
+export { PiService } from "./pi-service.js";
+
 import Fastify from "fastify";
+
+export interface ConfigStore {
+	read(name: string): Promise<string>;
+	save(name: string, value: unknown): Promise<void>;
+}
 
 type Access = {
 	allowRequest(
