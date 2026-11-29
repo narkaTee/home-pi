@@ -100,7 +100,8 @@ label {
 	margin: 0 0 6px;
 }
 textarea,
-select {
+select,
+input {
 	width: 100%;
 	color: var(--text);
 	background: var(--field);
@@ -155,6 +156,61 @@ button:disabled {
 	opacity: 0.55;
 	cursor: wait;
 }
+.navigation {
+	display: flex;
+	gap: 8px;
+}
+.settings-layout {
+	display: grid;
+	grid-template-columns: minmax(150px, 220px) minmax(0, 1fr);
+	gap: 24px;
+}
+.list-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+.list-heading h3 {
+	margin: 0;
+}
+.profile-list {
+	list-style: none;
+	padding: 0;
+	margin: 12px 0 0;
+	display: grid;
+	gap: 4px;
+}
+.profile-item {
+	width: 100%;
+	text-align: left;
+	color: var(--text);
+	background: transparent;
+	border-color: transparent;
+	overflow-wrap: anywhere;
+}
+.profile-item[aria-current="true"] {
+	border-color: var(--primary);
+	background: var(--field);
+}
+.settings-status {
+	margin: 0 20px 16px;
+}
+.settings-status:empty {
+	display: none;
+}
+.shared-settings {
+	border-top: 1px solid var(--border);
+	padding: 16px 20px;
+}
+.shared-settings .card-content {
+	padding: 12px 0 0;
+}
+@media (max-width: 600px) {
+	.settings-layout {
+		grid-template-columns: 1fr;
+	}
+}
 .response {
 	border-top: 1px solid var(--border);
 }
@@ -204,6 +260,7 @@ pre {
 
 textarea:focus-visible,
 select:focus-visible,
+input:focus-visible,
 button:focus-visible,
 summary:focus-visible {
 	outline: 2px solid var(--primary);

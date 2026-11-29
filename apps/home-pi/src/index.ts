@@ -16,7 +16,8 @@ await store.init();
 
 const app = await createServer({
 	store,
-	runtime: new PiService(store, { agentDir: store.dir, cwd: process.cwd() }),
+	runtime: new PiService(store, process.env.HOME_PI_CWD || process.cwd()),
+	profiles: store,
 	publicDir,
 	access: createAccess(
 		standalone,

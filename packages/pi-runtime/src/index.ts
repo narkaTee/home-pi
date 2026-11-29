@@ -1,20 +1,16 @@
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	createAgentSession,
 	DefaultResourceLoader,
 	ModelRuntime,
 	SessionManager,
+	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 
-export interface Profile {
-	defaultProvider: string;
-	defaultModel: string;
-	systemPrompt?: string;
-	tools: readonly string[];
-}
-
 export interface RuntimeResources {
-	agentDir: string;
+	profileDir: string;
+	sharedDir: string;
 	cwd: string;
 }
 
@@ -22,48 +18,87 @@ export type PiSession = Awaited<
 	ReturnType<typeof createAgentSession>
 >["session"];
 
+async function sharedModelDefaults(sharedDir: string) {
+	const path = join(sharedDir, "settings.json");
+	let content: string;
+	try {
+		content = await readFile(path, "utf8");
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+		throw error;
+	}
+	let value: unknown;
+	try {
+		value = JSON.parse(content);
+	} catch {
+		throw new Error(`Invalid JSON in ${path}`);
+	}
+	if (!value || typeof value !== "object" || Array.isArray(value))
+		throw new Error(`Expected a JSON object in ${path}`);
+	const settings = value as Record<string, unknown>;
+	for (const key of ["defaultProvider", "defaultModel"] as const) {
+		if (
+			settings[key] !== undefined &&
+			(typeof settings[key] !== "string" || !settings[key].trim())
+		)
+			throw new Error(`${key} in ${path} must be a non-empty string`);
+	}
+	return {
+		defaultProvider: settings.defaultProvider as string | undefined,
+		defaultModel: settings.defaultModel as string | undefined,
+	};
+}
+
 export async function createSession(
-	profile: Profile,
 	resources: RuntimeResources,
 ): Promise<PiSession> {
-	if (!Array.isArray(profile.tools) || profile.tools.length !== 0)
-		throw new Error("Profile tools are not supported yet");
+	const { profileDir, sharedDir, cwd } = resources;
+	const defaults = await sharedModelDefaults(sharedDir);
 	const modelRuntime = await ModelRuntime.create({
-		authPath: join(resources.agentDir, "auth.json"),
-		modelsPath: join(resources.agentDir, "models.json"),
+		authPath: join(sharedDir, "auth.json"),
+		modelsPath: join(sharedDir, "models.json"),
 	});
-	const model = modelRuntime.getModel(
-		profile.defaultProvider,
-		profile.defaultModel,
-	);
-	if (!model)
-		throw new Error(
-			`Model not found: ${profile.defaultProvider}/${profile.defaultModel}`,
-		);
+	// The configured workspace is trusted: Pi may load its project resources.
+	const settingsManager = SettingsManager.create(cwd, profileDir, {
+		projectTrusted: true,
+	});
 	const resourceLoader = new DefaultResourceLoader({
-		agentDir: resources.agentDir,
-		cwd: resources.cwd,
-		noExtensions: true,
-		noSkills: true,
-		noPromptTemplates: true,
-		noThemes: true,
-		noContextFiles: true,
-		...(profile.systemPrompt === undefined
-			? {}
-			: {
-					systemPromptOverride: () => profile.systemPrompt,
-					appendSystemPromptOverride: () => [],
-				}),
+		cwd,
+		agentDir: profileDir,
+		settingsManager,
 	});
 	await resourceLoader.reload();
-	const { session } = await createAgentSession({
-		agentDir: resources.agentDir,
-		cwd: resources.cwd,
-		modelRuntime,
-		model,
-		resourceLoader,
-		noTools: "all",
-		sessionManager: SessionManager.inMemory(),
+	const errors = settingsManager.drainErrors();
+	if (errors.length) throw errors[0].error;
+	// Apply only missing model fields after Pi merges profile and project settings.
+	settingsManager.applyOverrides({
+		...(settingsManager.getDefaultProvider() === undefined &&
+		defaults.defaultProvider !== undefined
+			? { defaultProvider: defaults.defaultProvider }
+			: {}),
+		...(settingsManager.getDefaultModel() === undefined &&
+		defaults.defaultModel !== undefined
+			? { defaultModel: defaults.defaultModel }
+			: {}),
 	});
-	return session;
+	const extensionErrors = resourceLoader.getExtensions().errors;
+	if (extensionErrors.length)
+		throw new Error(
+			`Extension load failed: ${extensionErrors.map((error) => String(error.error)).join(", ")}`,
+		);
+	const { session } = await createAgentSession({
+		cwd,
+		agentDir: profileDir,
+		modelRuntime,
+		settingsManager,
+		resourceLoader,
+		sessionManager: SessionManager.inMemory(cwd),
+	});
+	try {
+		await session.bindExtensions({});
+		return session;
+	} catch (error) {
+		session.dispose();
+		throw error;
+	}
 }

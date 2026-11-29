@@ -5,12 +5,15 @@ import {
 } from "@home-pi/pi-server";
 import { publicDir } from "@home-pi/pi-web";
 
-const agentDir = process.env.PI_AGENT_DIR || "/data";
-const store = new DirectoryConfigStore(agentDir);
+const dataDir =
+	process.env.PI_SERVER_DATA_DIR || process.env.PI_AGENT_DIR || "/data";
+const cwd = process.env.PI_SERVER_CWD || process.cwd();
+const store = new DirectoryConfigStore(dataDir);
 await store.init();
 const app = await createServer({
 	store,
-	runtime: new PiService(store, { agentDir, cwd: process.cwd() }),
+	runtime: new PiService(store, cwd),
+	profiles: store,
 	publicDir,
 	access: { allowRequest: () => true, authorize: () => true },
 });
