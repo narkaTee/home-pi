@@ -3,22 +3,22 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { ConfigStore } from "../src/config-store.js";
-import { createServer } from "../src/server.js";
+import { ConfigStore } from "@home-pi/pi-runtime";
+import { createAccess } from "../../../home-pi-app/src/access.js";
+import { createServer } from "../src/index.js";
 
 test("ingress editor requires verified administrator and fails closed", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "home-pi-admin-"));
 	const store = new ConfigStore(dir);
 	await store.init();
 	const app = await createServer({
-		standalone: false,
 		store,
 		runtime: { prompt: async () => ({}) },
-		publicDir: resolve("public"),
-		isAdmin: async (id) => {
+		publicDir: resolve("packages/pi-web/public"),
+		access: createAccess(false, async (id) => {
 			if (id === "error") throw Error("offline");
 			return id === "admin";
-		},
+		}),
 	});
 	try {
 		for (const [id, status] of [

@@ -1,0 +1,22 @@
+{
+  "name": "home-pi-workspace",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "home-pi-app"
+  ],
+  "scripts": {
+    "build": "npm run build -w @home-pi/pi-runtime && npm run build -w @home-pi/pi-server && npm run build -w @home-pi/app",
+    "test": "npm run build && tsx --test packages/pi-server/test/*.test.ts",
+    "check:biome": "biome check --write --error-on-warnings packages/pi-runtime/src packages/pi-server/src packages/pi-server/test packages/pi-web/public home-pi-app/src",
+    "check:types": "npm run build",
+    "check": "npm run check:biome && npm run check:types"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@types/node": "^26.6.6",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

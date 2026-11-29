@@ -2,7 +2,12 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-const allowed = new Set(["auth.json", "models.json", "settings.json"]);
+const allowed = new Set([
+	"auth.json",
+	"models.json",
+	"settings.json",
+	"profile.json",
+]);
 
 export class ConfigStore {
 	constructor(readonly dir: string) {}

@@ -1,16 +1,20 @@
 import { resolve } from "node:path";
 import staticFiles from "@fastify/static";
+import type { ConfigStore, PromptRuntime } from "@home-pi/pi-runtime";
 import Fastify from "fastify";
-import type { AdminVerifier } from "./admin.js";
-import type { ConfigStore } from "./config-store.js";
-import type { PromptRuntime } from "./pi-runtime.js";
+
+type Access = {
+	allowRequest(
+		req: import("fastify").FastifyRequest,
+	): boolean | Promise<boolean>;
+	authorized(req: import("fastify").FastifyRequest): boolean | Promise<boolean>;
+};
 
 export async function createServer(options: {
-	standalone: boolean;
 	store: ConfigStore;
 	runtime: PromptRuntime;
 	publicDir: string;
-	isAdmin: AdminVerifier;
+	access: Access;
 }) {
 	const app = Fastify({ bodyLimit: 1024 * 1024, logger: false });
 
@@ -19,44 +23,45 @@ export async function createServer(options: {
 			.header("Cache-Control", "no-store")
 			.header("X-Content-Type-Options", "nosniff");
 
-		const address = req.raw.socket.remoteAddress;
-
-		if (
-			!options.standalone &&
-			address !== "172.30.32.2" &&
-			address !== "::ffff:172.30.32.2"
-		)
+		if (!(await options.access.allowRequest(req)))
 			return reply.code(403).send({ error: "Forbidden" });
 	});
 
-	function local(req: import("fastify").FastifyRequest) {
-		const host = req.headers.host;
+	const authorized = options.access.authorized;
 
-		return (
-			options.standalone &&
-			["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(
-				req.raw.socket.remoteAddress ?? "",
-			) &&
-			!!host &&
-			/^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(host) &&
-			req.headers["x-home-pi"] === "1" &&
-			(!req.headers.origin || req.headers.origin === `http://${host}`)
-		);
-	}
-
-	async function authorized(req: import("fastify").FastifyRequest) {
-		if (options.standalone) return local(req);
-
-		const id = req.headers["x-remote-user-id"];
-		if (req.headers["x-home-pi"] !== "1" || typeof id !== "string" || !id)
-			return false;
-
-		try {
-			return await options.isAdmin(id);
-		} catch {
-			return false;
-		}
-	}
+	app.post<{ Body: { text?: unknown; sessionId?: unknown } }>(
+		"/rpc/conversation",
+		async (req, reply) => {
+			if (
+				!req.body ||
+				typeof req.body.text !== "string" ||
+				!req.body.text.trim() ||
+				(req.body.sessionId !== undefined &&
+					typeof req.body.sessionId !== "string")
+			)
+				return reply.code(400).send({ error: "Invalid request" });
+			if (!options.runtime.conversation)
+				return reply.code(503).send({ error: "Unavailable" });
+			try {
+				return await options.runtime.conversation(
+					req.body.text,
+					req.body.sessionId as string | undefined,
+				);
+			} catch (error) {
+				const message =
+					error instanceof Error ? error.message : "Runtime error";
+				return reply
+					.code(
+						message === "SESSION_LOST"
+							? 410
+							: message === "SESSION_BUSY"
+								? 409
+								: 502,
+					)
+					.send({ error: message });
+			}
+		},
+	);
 
 	app.get("/api/editor", async (req, reply) =>
 		(await authorized(req))

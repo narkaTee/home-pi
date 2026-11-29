@@ -1,4 +1,7 @@
 /.local/
+node_modules/
+dist/
+__pycache__/
 /home-pi-app/node_modules/
 /home-pi-app/data/
 /home-pi-app/dist/

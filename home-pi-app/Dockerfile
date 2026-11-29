@@ -1,16 +1,14 @@
 FROM node:24-bookworm-slim AS build
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci
-COPY tsconfig.json ./
-COPY src ./src
-RUN npm run build && npm prune --omit=dev
+WORKDIR /workspace
+COPY package.json package-lock.json ./
+COPY packages ./packages
+COPY home-pi-app ./home-pi-app
+RUN npm ci && npm run build && npm prune --omit=dev
 
 FROM node:24-bookworm-slim
-WORKDIR /app
+WORKDIR /workspace/home-pi-app
 ENV NODE_ENV=production
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/dist ./dist
-COPY package.json ./
-COPY public ./public
+COPY --from=build /workspace/node_modules /workspace/node_modules
+COPY --from=build /workspace/packages /workspace/packages
+COPY --from=build /workspace/home-pi-app /workspace/home-pi-app
 CMD ["node", "dist/index.js"]

@@ -3,19 +3,19 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { ConfigStore } from "../src/config-store.js";
-import { createServer } from "../src/server.js";
+import { ConfigStore } from "@home-pi/pi-runtime";
+import { createAccess } from "../../../home-pi-app/src/access.js";
+import { createServer } from "../src/index.js";
 
 async function setup(standalone: boolean) {
 	const dir = await mkdtemp(join(tmpdir(), "home-pi-"));
 	const store = new ConfigStore(dir);
 	await store.init();
 	const app = await createServer({
-		standalone,
 		store,
 		runtime: { prompt: async (text) => ({ text: `reply: ${text}` }) },
-		isAdmin: async (id) => id === "admin",
-		publicDir: resolve("public"),
+		access: createAccess(standalone, async (id) => id === "admin"),
+		publicDir: resolve("packages/pi-web/public"),
 	});
 	return {
 		app,

@@ -1,20 +1,18 @@
 # home-pi app
 
-Home Assistant app hosting Pi. The editor and prompt API require an administrator in HA mode. The app only accepts ingress connections from the Supervisor and queries Home Assistant Core for the ingress user's active administrator group on every API request. If verification fails, access is denied. This requires `homeassistant_api`, which grants the app broad Home Assistant administrator privileges. The implementation has not yet been verified on HAOS. Do not assume sidebar visibility alone protects access.
+The Home Assistant app composes the workspace packages. Its conversation API is unauthenticated on the internal network; any reachable peer can send prompts. The configuration editor uses ingress administrator checks and the app requests broad Home Assistant Core API access for those checks. Do not publish the internal port to an untrusted network.
 
 ## Development
 
-With Node.js 24, from this directory:
+From the repository root with Node.js 24:
 
 ```sh
 npm ci
+npm run build
+cd home-pi-app
 HOME_PI_STANDALONE=1 npm run dev
 ```
 
-Open http://127.0.0.1:8099/. Standalone mode binds to loopback and enables the editor. Configuration defaults to `./data`, or set `HOME_PI_AGENT_DIR`. Do not expose the development server. Configure credentials in `auth.json` and set `defaultProvider` and `defaultModel` in `settings.json`. No model is selected by default. Define custom models in `models.json` when needed.
+Open http://127.0.0.1:8099/. From the repository root, `npm run check` and `npm test` run the workspace checks. For the HAOS development VM, `dev/haos/haos sync` stages the workspace packages and builds the app with Supervisor. Copying only this app directory is not sufficient for a Supervisor build.
 
-Run `npm run check`, `npm test`, and `npm run build`. Each prompt uses a new in-memory session. The UI shows raw session messages and events, which may contain sensitive data. Pi tools and extensions remain disabled.
-
-## Home Assistant
-
-Copy this directory to Home Assistant's local apps directory, refresh the app store, and install the local app. Supervisor builds the image and persists `/data/agent`. Verify ingress and admin authorization using administrator and non-administrator accounts before entering credentials. This app and its Core API permission have not been tested on HAOS; use caution on production.
+The app stores Pi configuration in its persistent data directory. The conversation profile uses `profile.json`; provider credentials and model definitions are shared in `auth.json` and `models.json`. Tools and extensions are disabled.

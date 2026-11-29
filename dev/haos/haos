@@ -178,9 +178,17 @@ reset_vm() {
 sync_app() {
   [[ $REMOTE_DIR =~ ^/[a-zA-Z0-9_./-]+$ && $REMOTE_DIR != *..* ]] || { echo 'Invalid HAOS_LOCAL_APPS_DIR' >&2; exit 1; }
 
+  local build_context
+  build_context=$(mktemp -d)
+  cp "$ROOT/package.json" "$ROOT/package-lock.json" "$build_context/"
+  mkdir -p "$build_context/home-pi-app" "$build_context/packages"
+  tar -C "$ROOT/home-pi-app" --exclude='./node_modules' --exclude='./dist' --exclude='./data' -cf - . | tar -C "$build_context/home-pi-app" -xf -
+  tar -C "$ROOT/packages" --exclude='node_modules' --exclude='dist' -cf - . | tar -C "$build_context/packages" -xf -
+  rm -f "$build_context/home-pi-app/config.yaml"
+  cp "$ROOT/home-pi-app/Dockerfile" "$ROOT/home-pi-app/config.yaml" "$ROOT/home-pi-app/.dockerignore" "$build_context/"
   # The validated remote path is intentionally expanded on the client.
   # shellcheck disable=SC2029
-  tar -C "$ROOT/home-pi-app" --exclude='./node_modules' --exclude='./dist' --exclude='./data' --exclude='./.git' -cf - . |
+  tar -C "$build_context" -cf - . |
     vm_ssh "set -eu
       mkdir -p '$REMOTE_DIR'
       stage=\$(mktemp -d '$REMOTE_DIR/.home_pi.XXXXXX')
@@ -189,6 +197,7 @@ sync_app() {
       rm -rf '$REMOTE_DIR/home_pi'
       mv \"\$stage\" '$REMOTE_DIR/home_pi'
       trap - EXIT"
+  rm -rf "$build_context"
 
   echo 'Refreshing app store...'
   vm_ssh 'ha store reload'
