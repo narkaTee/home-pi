@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+DATA_DIR="${HOME_PI_STANDALONE_DATA:-$ROOT/.local/standalone}"
+CONFIG_DIR="${HOME_PI_PI_CONFIG:-$ROOT/.local/pi-config}"
+PORT="${HOME_PI_STANDALONE_PORT:-8099}"
+ENGINE="podman"
+NAME="${HOME_PI_STANDALONE_NAME:-home-pi-standalone}"
+IMAGE="${HOME_PI_STANDALONE_IMAGE:-home-pi-standalone:dev}"
+
+usage() {
+  printf 'Usage: %s {up|stop|logs|status|reset}\n' "$0"
+}
+
+case "${1:-}" in
+  up)
+    if [[ ! -f "$CONFIG_DIR/auth.json" ]]; then
+      printf 'Missing credentials: %s/auth.json\n' "$CONFIG_DIR" >&2
+      exit 1
+    fi
+    umask 077
+    mkdir -p "$DATA_DIR/shared" "$DATA_DIR/profiles"
+    DATA_DIR="$(cd "$DATA_DIR" && pwd)"
+    : > "$DATA_DIR/.home-pi-standalone-data"
+    # Replace shared files atomically on each run, leaving absent optional files alone.
+    for name in auth.json models.json settings.json; do
+      if [[ -f "$CONFIG_DIR/$name" ]]; then
+        temp=$(mktemp "$DATA_DIR/shared/.${name}.XXXXXX")
+        if ! cp "$CONFIG_DIR/$name" "$temp" || ! chmod 600 "$temp" || ! mv -f "$temp" "$DATA_DIR/shared/$name"; then
+          rm -f "$temp"
+          exit 1
+        fi
+      fi
+    done
+    for profile in "$ROOT"/dev/standalone/profiles/*; do
+      [[ -d "$profile" ]] || continue
+      name="${profile##*/}"
+      if [[ ! -e "$DATA_DIR/profiles/$name" ]]; then
+        cp -R "$profile" "$DATA_DIR/profiles/$name"
+      fi
+    done
+    "$ENGINE" build -f "$ROOT/apps/pi-server/Dockerfile" -t "$IMAGE" "$ROOT"
+    if "$ENGINE" container exists "$NAME"; then
+      "$ENGINE" rm -f "$NAME" >/dev/null
+    fi
+    "$ENGINE" run -d --name "$NAME" -p "127.0.0.1:$PORT:8099" \
+      -v "$DATA_DIR:/data:Z" "$IMAGE" >/dev/null
+    printf 'Standalone server: http://127.0.0.1:%s/\nData: %s\n' "$PORT" "$DATA_DIR"
+    ;;
+  stop)
+    if "$ENGINE" container exists "$NAME"; then "$ENGINE" rm -f "$NAME" >/dev/null; fi
+    ;;
+  logs) "$ENGINE" logs -f "$NAME" ;;
+  status) "$ENGINE" ps -a --filter "name=^${NAME}$" ;;
+  reset)
+    if [[ ! -f "$DATA_DIR/.home-pi-standalone-data" ]]; then
+      printf 'Refusing to reset an uninitialized data directory: %s\n' "$DATA_DIR" >&2
+      exit 1
+    fi
+    printf 'Reset removes all development profiles and the copied credentials in %s. Continue? [y/N] ' "$DATA_DIR"
+    read -r answer
+    if [[ "$answer" == y || "$answer" == Y ]]; then
+      if "$ENGINE" container exists "$NAME"; then "$ENGINE" rm -f "$NAME" >/dev/null; fi
+      rm -rf -- "$DATA_DIR"
+    fi
+    ;;
+  *) usage >&2; exit 2 ;;
+esac

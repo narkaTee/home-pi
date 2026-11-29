@@ -16,6 +16,8 @@ CPUS=${HAOS_CPUS:-2}
 MEMORY=${HAOS_MEMORY:-4096}
 FIRMWARE=${HAOS_FIRMWARE:-/usr/share/ovmf/OVMF.fd}
 REMOTE_DIR=${HAOS_LOCAL_APPS_DIR:-/mnt/data/supervisor/apps/local}
+REMOTE_APP_DATA=${HAOS_APP_DATA_DIR:-/mnt/data/supervisor/apps/data/local_home_pi}
+PI_CONFIG_DIR=${HOME_PI_PI_CONFIG:-"$ROOT/.local/pi-config"}
 
 SSH_OPTS=(
   -i "$DIR/id_ed25519" -p "$SSH_PORT" -o IdentitiesOnly=yes -o BatchMode=yes
@@ -175,8 +177,40 @@ reset_vm() {
   qemu-img create -f qcow2 -F qcow2 -b "$DIR/prepared.qcow2" "$DIR/working.qcow2"
 }
 
+sync_shared_config() {
+  [[ $REMOTE_APP_DATA =~ ^/[a-zA-Z0-9_./-]+$ && $REMOTE_APP_DATA != *..* ]] || { echo 'Invalid HAOS_APP_DATA_DIR' >&2; return 1; }
+  local name
+  local -a files=()
+  for name in auth.json models.json settings.json; do
+    if [[ -f "$PI_CONFIG_DIR/$name" ]]; then files+=("$name"); fi
+  done
+  if (( ${#files[@]} == 0 )); then
+    echo "No shared Pi configuration found in $PI_CONFIG_DIR; skipping."
+    return
+  fi
+
+  echo 'Syncing shared Pi configuration...'
+  # Only the allowlisted filenames and validated remote path are used remotely.
+  tar -h -C "$PI_CONFIG_DIR" -cf - "${files[@]}" |
+    vm_ssh "set -eu
+      umask 077
+      target='$REMOTE_APP_DATA/agent/shared'
+      mkdir -p \"\$target\"
+      stage=\$(mktemp -d \"\$target/.seed.XXXXXX\")
+      trap 'rm -rf \"\$stage\"' EXIT
+      tar -xf - -C \"\$stage\"
+      for name in auth.json models.json settings.json; do
+        if [ -f \"\$stage/\$name\" ]; then
+          chmod 600 \"\$stage/\$name\"
+          mv -f \"\$stage/\$name\" \"\$target/\$name\"
+          echo \"Synced \$name\"
+        fi
+      done"
+}
+
 sync_app() {
   [[ $REMOTE_DIR =~ ^/[a-zA-Z0-9_./-]+$ && $REMOTE_DIR != *..* ]] || { echo 'Invalid HAOS_LOCAL_APPS_DIR' >&2; exit 1; }
+  [[ $REMOTE_APP_DATA =~ ^/[a-zA-Z0-9_./-]+$ && $REMOTE_APP_DATA != *..* ]] || { echo 'Invalid HAOS_APP_DATA_DIR' >&2; exit 1; }
 
   local build_context
   build_context=$(mktemp -d)
@@ -225,6 +259,7 @@ sync_app() {
     vm_ssh 'ha apps install local_home_pi'
   fi
 
+  sync_shared_config
   vm_ssh 'ha apps start local_home_pi'
   echo 'App started.'
 }
