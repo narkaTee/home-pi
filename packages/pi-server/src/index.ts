@@ -174,10 +174,18 @@ export async function createServer(options: {
 					return reply
 						.code(400)
 						.send({ error: "Cannot delete default profile" });
+				if (!options.runtime.deleteProfile)
+					return reply
+						.code(503)
+						.send({ error: "Profile deletion unavailable" });
 				try {
-					await profiles.deleteProfile(req.params.id);
+					await options.runtime.deleteProfile(req.params.id);
 					return reply.code(204).send();
-				} catch {
+				} catch (error) {
+					if (error instanceof Error && error.message === "PROFILE_BUSY")
+						return reply
+							.code(409)
+							.send({ error: "Profile has an active session" });
 					return reply.code(404).send({ error: "Profile not found" });
 				}
 			},

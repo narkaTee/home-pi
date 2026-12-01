@@ -14,6 +14,7 @@ test("profile API manages identities and native settings", async () => {
 		store,
 		profiles: store,
 		runtime: {
+			deleteProfile: async (id) => store.deleteProfile(id),
 			prompt: async (text, profileId) => {
 				calls.push({ text, profileId });
 				return {};

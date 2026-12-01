@@ -22,6 +22,7 @@ test("service selects profile paths and retains a session's profile", async () =
 		const factory = async (resources: RuntimeResources) => {
 			seen.push(resources);
 			return {
+				sessionId: `session-${seen.length}`,
 				prompt: async () => {},
 				messages: [],
 				getLastAssistantText: () => "ok",

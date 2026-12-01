@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	createAgentSession,
@@ -51,6 +51,7 @@ async function sharedModelDefaults(sharedDir: string) {
 
 export async function createSession(
 	resources: RuntimeResources,
+	options: { sessionId?: string } = {},
 ): Promise<PiSession> {
 	const { profileDir, sharedDir, cwd } = resources;
 	const defaults = await sharedModelDefaults(sharedDir);
@@ -86,13 +87,21 @@ export async function createSession(
 		throw new Error(
 			`Extension load failed: ${extensionErrors.map((error) => String(error.error)).join(", ")}`,
 		);
+	const sessionDir = join(profileDir, "sessions");
+	await mkdir(sessionDir, { recursive: true, mode: 0o700 });
+	let sessionManager: SessionManager;
+	if (options.sessionId) {
+		const path = SessionManager.findById(cwd, options.sessionId, sessionDir);
+		if (!path) throw new Error("SESSION_LOST");
+		sessionManager = SessionManager.open(path, sessionDir, cwd);
+	} else sessionManager = SessionManager.create(cwd, sessionDir);
 	const { session } = await createAgentSession({
 		cwd,
 		agentDir: profileDir,
 		modelRuntime,
 		settingsManager,
 		resourceLoader,
-		sessionManager: SessionManager.inMemory(cwd),
+		sessionManager,
 	});
 	try {
 		await session.bindExtensions({});

@@ -157,7 +157,7 @@ export default function Settings() {
 		if (!id || id === "default" || busy()) return;
 		if (
 			!window.confirm(
-				"Delete this profile and its files? This cannot be undone.",
+				"Delete this profile and all its session history? This cannot be undone.",
 			)
 		)
 			return;
