@@ -1,0 +1,51 @@
+export interface Profile {
+	id: string;
+	name: string;
+}
+export interface PiMessage {
+	role: string;
+	content?: Array<{ type: string; text?: string }>;
+	errorMessage?: string;
+}
+export interface PromptResult {
+	messages?: PiMessage[];
+	error?: string;
+	[key: string]: unknown;
+}
+
+export async function api<T = unknown>(
+	path: string,
+	options: RequestInit = {},
+): Promise<T> {
+	const response = await fetch(path, {
+		...options,
+		headers: { ...options.headers, "X-Home-Pi": "1" },
+	});
+	const text = await response.text();
+	if (!response.ok) {
+		let message = text;
+		try {
+			message = JSON.parse(text).error || text;
+		} catch {
+			/* Non-JSON response. */
+		}
+		throw new Error(message || `Request failed (${response.status})`);
+	}
+	return (text ? JSON.parse(text) : undefined) as T;
+}
+export function jsonOptions(method: string, value: unknown): RequestInit {
+	return {
+		method,
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(value),
+	};
+}
+export function message(error: unknown) {
+	return error instanceof Error ? error.message : String(error);
+}
+export function jsonObject(text: string): Record<string, unknown> {
+	const parsed: unknown = JSON.parse(text);
+	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+		throw new Error("Settings must be a JSON object.");
+	return parsed as Record<string, unknown>;
+}

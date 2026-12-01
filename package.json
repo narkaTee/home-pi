@@ -7,9 +7,9 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "npm run build -w @home-pi/pi-runtime && npm run build -w @home-pi/pi-server && npm run build -w @home-pi/app && npm run build -w @home-pi/standalone-server",
-    "test": "npm run build && tsx --test packages/pi-server/test/*.test.ts apps/home-pi/test/*.test.ts",
-    "check:biome": "biome check --write --error-on-warnings packages/pi-runtime/src packages/pi-server/src packages/pi-server/test packages/pi-web apps/home-pi/src apps/home-pi/test apps/pi-server/src",
+    "build": "npm run build -w @home-pi/pi-web && npm run build -w @home-pi/pi-runtime && npm run build -w @home-pi/pi-server && npm run build -w @home-pi/app && npm run build -w @home-pi/standalone-server",
+    "test": "npm run build && npm run test -w @home-pi/pi-web && tsx --test packages/pi-server/test/*.test.ts apps/home-pi/test/*.test.ts",
+    "check:biome": "biome check --write --error-on-warnings packages/pi-runtime/src packages/pi-server/src packages/pi-server/test packages/pi-web/src packages/pi-web/index.js packages/pi-web/vite.config.ts packages/pi-web/vitest-setup.ts apps/home-pi/src apps/home-pi/test apps/pi-server/src",
     "check:types": "npm run build",
     "check": "npm run check:biome && npm run check:types"
   },

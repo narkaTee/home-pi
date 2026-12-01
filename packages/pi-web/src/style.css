@@ -160,6 +160,19 @@ button:disabled {
 	display: flex;
 	gap: 8px;
 }
+.nav-link {
+	display: inline-block;
+	border: 1px solid var(--primary);
+	border-radius: 6px;
+	color: var(--primary);
+	padding: 9px 18px;
+	font-weight: 500;
+	text-decoration: none;
+}
+.nav-link[aria-current="page"] {
+	background: var(--primary);
+	color: var(--primary-text);
+}
 .settings-layout {
 	display: grid;
 	grid-template-columns: minmax(150px, 220px) minmax(0, 1fr);
@@ -261,6 +274,7 @@ pre {
 textarea:focus-visible,
 select:focus-visible,
 input:focus-visible,
+a:focus-visible,
 button:focus-visible,
 summary:focus-visible {
 	outline: 2px solid var(--primary);

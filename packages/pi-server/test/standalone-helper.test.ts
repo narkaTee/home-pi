@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 
-test("standalone helper seeds global settings once", async () => {
+test("standalone helper overwrites shared settings on restart", async () => {
 	const root = await mkdtemp(join(tmpdir(), "pi-helper-"));
 	try {
 		const bin = join(root, "bin");
@@ -42,8 +42,8 @@ test("standalone helper seeds global settings once", async () => {
 		);
 		execFileSync(script, ["up"], { env });
 		assert.deepEqual(JSON.parse(await readFile(shared, "utf8")), {
-			defaultProvider: "b",
-			defaultModel: "two",
+			defaultProvider: "a",
+			defaultModel: "one",
 		});
 	} finally {
 		await rm(root, { recursive: true, force: true });

@@ -12,7 +12,7 @@ test("internal RPC is unauthenticated but cannot access configuration", async ()
 	await store.init();
 	const app = await createServer({
 		store,
-		publicDir: resolve("packages/pi-web/public"),
+		publicDir: resolve("packages/pi-web/dist/client"),
 		access: {
 			allowRequest: (req) => req.url.startsWith("/rpc/"),
 			authorize: () => true,

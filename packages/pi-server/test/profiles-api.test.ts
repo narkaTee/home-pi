@@ -19,7 +19,7 @@ test("profile API manages identities and native settings", async () => {
 				return {};
 			},
 		},
-		publicDir: resolve("packages/pi-web/public"),
+		publicDir: resolve("packages/pi-web/dist/client"),
 		access: { allowRequest: () => true, authorize: () => true },
 	});
 	try {

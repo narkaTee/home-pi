@@ -14,7 +14,7 @@ async function setup(standalone: boolean) {
 		store,
 		runtime: { prompt: async (text) => ({ text: `reply: ${text}` }) },
 		access: createAccess(standalone, async (id) => id === "admin"),
-		publicDir: resolve("packages/pi-web/public"),
+		publicDir: resolve("packages/pi-web/dist/client"),
 	});
 	return {
 		app,
