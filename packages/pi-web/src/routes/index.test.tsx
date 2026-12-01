@@ -69,7 +69,6 @@ test("sends a one-shot prompt with the selected profile", async () => {
 		prompt: "Hi",
 		profileId: "test",
 	});
-	expect(new Headers(call?.init?.headers).get("X-Home-Pi")).toBe("1");
 });
 
 test("opens settings directly from its hash route", async () => {

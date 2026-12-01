@@ -29,7 +29,7 @@ test("editor requires verified administrator and fails closed", async () => {
 			const response = await app.inject({
 				url: "/api/editor",
 				remoteAddress: "172.30.32.2",
-				headers: { "x-home-pi": "1", "x-remote-user-id": id },
+				headers: { "x-remote-user-id": id },
 			});
 			assert.equal(response.statusCode, status);
 		}

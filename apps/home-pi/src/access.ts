@@ -31,13 +31,11 @@ export function createAccess(standalone: boolean, isAdmin: AdminVerifier) {
 					) &&
 					!!host &&
 					/^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(host) &&
-					req.headers["x-home-pi"] === "1" &&
 					(!req.headers.origin || req.headers.origin === `http://${host}`)
 				);
 			}
 			const id = req.headers["x-remote-user-id"];
-			if (req.headers["x-home-pi"] !== "1" || typeof id !== "string" || !id)
-				return false;
+			if (typeof id !== "string" || !id) return false;
 			try {
 				return await isAdmin(id);
 			} catch {

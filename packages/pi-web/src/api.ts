@@ -17,10 +17,7 @@ export async function api<T = unknown>(
 	path: string,
 	options: RequestInit = {},
 ): Promise<T> {
-	const response = await fetch(path, {
-		...options,
-		headers: { ...options.headers, "X-Home-Pi": "1" },
-	});
+	const response = await fetch(path, options);
 	const text = await response.text();
 	if (!response.ok) {
 		let message = text;

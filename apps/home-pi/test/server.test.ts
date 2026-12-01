@@ -28,7 +28,6 @@ async function setup(standalone: boolean) {
 const local = {
 	host: "localhost:8099",
 	origin: "http://localhost:8099",
-	"x-home-pi": "1",
 };
 async function withHaServer(
 	run: (app: Awaited<ReturnType<typeof createServer>>) => Promise<void>,
@@ -80,9 +79,10 @@ async function withLocalServer(
 	}
 }
 
-test("local editor denies requests without the required header", async () =>
+test("local editor allows same-origin requests", async () =>
 	withLocalServer(async (app) => {
-		assert.equal((await app.inject({ url: "/api/editor" })).statusCode, 403);
+		const response = await app.inject({ url: "/api/editor", headers: local });
+		assert.equal(response.statusCode, 200);
 	}));
 
 test("local editor denies requests from a different origin", async () =>
