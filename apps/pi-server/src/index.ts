@@ -14,8 +14,11 @@ const app = await createServer({
 	store,
 	runtime: new PiService(store, cwd),
 	profiles: store,
-	publicDir,
+	publicDir: process.env.PI_SERVER_PUBLIC_DIR || publicDir,
 	access: { allowRequest: () => true, authorize: () => true },
 });
-await app.listen({ host: "0.0.0.0", port: Number(process.env.PORT || 8099) });
+await app.listen({
+	host: process.env.PI_SERVER_HOST || "0.0.0.0",
+	port: Number(process.env.PORT || 8099),
+});
 console.log("pi-server started");
