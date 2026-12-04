@@ -1,4 +1,10 @@
-import { createSession, type PiSession } from "@home-pi/pi-runtime";
+import { unlink } from "node:fs/promises";
+import {
+	createSession,
+	findSessionPath,
+	listSessions,
+	type PiSession,
+} from "@home-pi/pi-runtime";
 import type { DirectoryConfigStore } from "./config-store.js";
 
 export interface PromptRuntime {
@@ -16,6 +22,33 @@ export class PiService implements PromptRuntime {
 		string,
 		{ session: PiSession; busy: boolean; profileId: string }
 	>();
+	private readonly listeners = new Set<
+		(event: {
+			type: string;
+			profileId: string;
+			sessionId: string;
+			event?: unknown;
+		}) => void
+	>();
+	private emit(event: {
+		type: string;
+		profileId: string;
+		sessionId: string;
+		event?: unknown;
+	}) {
+		for (const listener of this.listeners) listener(event);
+	}
+	subscribe(
+		listener: (event: {
+			type: string;
+			profileId: string;
+			sessionId: string;
+			event?: unknown;
+		}) => void,
+	) {
+		this.listeners.add(listener);
+		return () => this.listeners.delete(listener);
+	}
 	private readonly activeProfiles = new Map<string, number>();
 	private readonly deletingProfiles = new Set<string>();
 	private readonly openingSessions = new Set<string>();
@@ -64,6 +97,135 @@ export class PiService implements PromptRuntime {
 			},
 			options,
 		);
+	}
+	async createSession(profileId: string) {
+		this.beginProfile(profileId);
+		try {
+			if (this.sessions.size >= 100) throw new Error("SESSION_LIMIT");
+			const session = await this.createProfileSession(profileId);
+			const sessionId = session.sessionId;
+			this.sessions.set(sessionId, { session, busy: false, profileId });
+			session.subscribe((event) =>
+				this.emit({ type: "session_event", profileId, sessionId, event }),
+			);
+			this.emit({ type: "session_created", profileId, sessionId });
+			return { profileId, sessionId };
+		} finally {
+			this.endProfile(profileId);
+		}
+	}
+	async listSessions(profileId: string) {
+		await this.store.getProfile(profileId);
+		const persisted = await listSessions({
+			profileDir: this.store.profileDir(profileId),
+			cwd: this.cwd,
+		});
+		const result = new Map(
+			persisted.map((item) => [
+				item.id,
+				{ profileId, sessionId: item.id, name: item.name, busy: false },
+			]),
+		);
+		for (const [sessionId, entry] of this.sessions)
+			if (entry.profileId === profileId)
+				result.set(sessionId, {
+					profileId,
+					sessionId,
+					name: result.get(sessionId)?.name,
+					busy: entry.busy,
+				});
+		return [...result.values()];
+	}
+	async openSession(profileId: string, sessionId: string) {
+		this.beginProfile(profileId);
+		try {
+			let entry = this.sessions.get(sessionId);
+			if (entry && entry.profileId !== profileId)
+				throw new Error("SESSION_LOST");
+			if (!entry) {
+				if (this.sessions.size >= 100) throw new Error("SESSION_LIMIT");
+				const key = `${profileId}:${sessionId}`;
+				if (this.openingSessions.has(key)) throw new Error("SESSION_BUSY");
+				this.openingSessions.add(key);
+				try {
+					const session = await this.createProfileSession(profileId, {
+						sessionId,
+					});
+					entry = { session, busy: false, profileId };
+					this.sessions.set(sessionId, entry);
+					session.subscribe((event) =>
+						this.emit({ type: "session_event", profileId, sessionId, event }),
+					);
+				} finally {
+					this.openingSessions.delete(key);
+				}
+			}
+			return {
+				profileId,
+				sessionId,
+				busy: entry.busy,
+				messages: entry.session.messages,
+			};
+		} finally {
+			this.endProfile(profileId);
+		}
+	}
+	async startTurn(profileId: string, sessionId: string, text: string) {
+		if (!text.trim()) throw new Error("INVALID_INPUT");
+		await this.openSession(profileId, sessionId);
+		const entry = this.sessions.get(sessionId);
+		if (!entry || entry.profileId !== profileId)
+			throw new Error("SESSION_LOST");
+		if (entry.busy) throw new Error("SESSION_BUSY");
+		this.beginProfile(profileId);
+		entry.busy = true;
+		this.emit({ type: "session_updated", profileId, sessionId });
+		void entry.session
+			.prompt(text)
+			.catch((error) =>
+				this.emit({
+					type: "session_error",
+					profileId,
+					sessionId,
+					event: String(error),
+				}),
+			)
+			.finally(() => {
+				entry.busy = false;
+				this.endProfile(profileId);
+				this.emit({ type: "session_updated", profileId, sessionId });
+			});
+	}
+	async abortSession(profileId: string, sessionId: string) {
+		const entry = this.sessions.get(sessionId);
+		if (!entry || entry.profileId !== profileId)
+			throw new Error("SESSION_LOST");
+		await entry.session.abort();
+	}
+	async deleteSession(profileId: string, sessionId: string) {
+		this.beginProfile(profileId);
+		try {
+			if (this.openingSessions.has(`${profileId}:${sessionId}`))
+				throw new Error("SESSION_BUSY");
+			const entry = this.sessions.get(sessionId);
+			if (entry && entry.profileId !== profileId)
+				throw new Error("SESSION_LOST");
+			if (entry?.busy) throw new Error("SESSION_BUSY");
+			await this.store.getProfile(profileId);
+			const path = findSessionPath(
+				{ profileDir: this.store.profileDir(profileId), cwd: this.cwd },
+				sessionId,
+			);
+			if (!entry && !path) throw new Error("SESSION_LOST");
+			if (entry) {
+				entry.session.dispose();
+				this.sessions.delete(sessionId);
+			}
+			if (path) await unlink(path);
+			this.emit({ type: "session_deleted", profileId, sessionId });
+		} finally {
+			this.endProfile(profileId);
+		}
 	}
 	async conversation(text: string, id?: string, profileId?: string) {
 		const selected =

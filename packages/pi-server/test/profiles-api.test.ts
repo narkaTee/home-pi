@@ -9,16 +9,12 @@ test("profile API manages identities and native settings", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "profiles-api-"));
 	const store = new DirectoryConfigStore(dir);
 	await store.init();
-	const calls: Array<{ text: string; profileId?: string }> = [];
 	const app = await createServer({
 		store,
 		profiles: store,
 		runtime: {
 			deleteProfile: async (id) => store.deleteProfile(id),
-			prompt: async (text, profileId) => {
-				calls.push({ text, profileId });
-				return {};
-			},
+			prompt: async () => ({}),
 		},
 		publicDir: resolve("packages/pi-web/dist/client"),
 		access: { allowRequest: () => true, authorize: () => true },
@@ -31,40 +27,6 @@ test("profile API manages identities and native settings", async () => {
 		});
 		assert.equal(created.statusCode, 201);
 		const { id } = created.json();
-		assert.equal(
-			(
-				await app.inject({
-					method: "POST",
-					url: "/api/prompt",
-					payload: { prompt: "hello", profileId: id },
-				})
-			).statusCode,
-			200,
-		);
-		assert.equal(
-			(
-				await app.inject({
-					method: "POST",
-					url: "/api/prompt",
-					payload: { prompt: "hello" },
-				})
-			).statusCode,
-			200,
-		);
-		assert.equal(
-			(
-				await app.inject({
-					method: "POST",
-					url: "/api/prompt",
-					payload: { prompt: "hello", profileId: 123 },
-				})
-			).statusCode,
-			400,
-		);
-		assert.deepEqual(calls, [
-			{ text: "hello", profileId: id },
-			{ text: "hello", profileId: undefined },
-		]);
 		assert.deepEqual(
 			(await app.inject({ url: `/api/profiles/${id}/settings` })).json(),
 			{ defaultTools: [] },

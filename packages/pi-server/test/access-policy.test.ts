@@ -25,24 +25,12 @@ test("each API route enforces its declared operation", async () => {
 			{ method: "GET" as const, url: "/api/editor" },
 			{ method: "GET" as const, url: "/api/files/auth.json" },
 			{ method: "PUT" as const, url: "/api/files/auth.json", payload: {} },
-			{
-				method: "POST" as const,
-				url: "/api/prompt",
-				payload: { prompt: "hi" },
-			},
-			{
-				method: "POST" as const,
-				url: "/rpc/conversation",
-				payload: { text: "hi" },
-			},
 		])
 			assert.equal((await app.inject(request)).statusCode, 403);
 		assert.deepEqual(operations, [
 			"configuration:read",
 			"configuration:read",
 			"configuration:write",
-			"conversation",
-			"conversation",
 		]);
 	} finally {
 		await app.close();

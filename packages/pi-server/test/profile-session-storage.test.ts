@@ -3,7 +3,11 @@ import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { createSession, type PiSession } from "@home-pi/pi-runtime";
+import {
+	createSession,
+	listSessions,
+	type PiSession,
+} from "@home-pi/pi-runtime";
 import { createServer, DirectoryConfigStore, PiService } from "../src/index.js";
 
 test("Pi session history is stored under its profile and reopened by Pi ID", async () => {
@@ -48,6 +52,9 @@ test("Pi session history is stored under its profile and reopened by Pi ID", asy
 		session.dispose();
 		const files = await readdir(join(resources.profileDir, "sessions"));
 		assert.equal(files.length, 1);
+		const listed = await listSessions(resources);
+		assert.equal(listed.length, 1);
+		assert.equal(listed[0].id, id);
 		const restored = await createSession(resources, { sessionId: id });
 		try {
 			assert.equal(restored.sessionId, id);

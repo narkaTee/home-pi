@@ -4,7 +4,6 @@ import type { DirectoryConfigStore } from "./config-store.js";
 import type { PromptRuntime } from "./pi-service.js";
 
 export { DirectoryConfigStore } from "./config-store.js";
-export { PiService } from "./pi-service.js";
 
 import Fastify from "fastify";
 
@@ -47,43 +46,6 @@ export async function createServer(options: {
 	});
 
 	const authorized = options.access.authorize;
-
-	app.post<{
-		Body: { text?: unknown; sessionId?: unknown; profileId?: unknown };
-	}>("/rpc/conversation", async (req, reply) => {
-		if (!(await authorized(req, "conversation")))
-			return reply.code(403).send({ error: "Forbidden" });
-		if (
-			!req.body ||
-			typeof req.body.text !== "string" ||
-			!req.body.text.trim() ||
-			(req.body.sessionId !== undefined &&
-				typeof req.body.sessionId !== "string") ||
-			(req.body.profileId !== undefined &&
-				typeof req.body.profileId !== "string")
-		)
-			return reply.code(400).send({ error: "Invalid request" });
-		if (!options.runtime.conversation)
-			return reply.code(503).send({ error: "Unavailable" });
-		try {
-			return await options.runtime.conversation(
-				req.body.text,
-				req.body.sessionId as string | undefined,
-				req.body.profileId as string | undefined,
-			);
-		} catch (error) {
-			const message = error instanceof Error ? error.message : "Runtime error";
-			return reply
-				.code(
-					message === "SESSION_LOST"
-						? 410
-						: message === "SESSION_BUSY"
-							? 409
-							: 502,
-				)
-				.send({ error: message });
-		}
-	});
 
 	if (options.profiles) {
 		const profiles = options.profiles;
@@ -225,35 +187,6 @@ export async function createServer(options: {
 				return { saved: true };
 			} catch {
 				return reply.code(400).send({ error: "Invalid file or JSON object" });
-			}
-		},
-	);
-
-	app.post<{ Body: { prompt?: unknown; profileId?: unknown } }>(
-		"/api/prompt",
-		async (req, reply) => {
-			if (!(await authorized(req, "conversation")))
-				return reply.code(403).send({ error: "Forbidden" });
-
-			if (
-				!req.body ||
-				typeof req.body.prompt !== "string" ||
-				!req.body.prompt.trim() ||
-				(req.body.profileId !== undefined &&
-					(typeof req.body.profileId !== "string" ||
-						!req.body.profileId.trim()))
-			)
-				return reply.code(400).send({ error: "Prompt required" });
-
-			try {
-				return await options.runtime.prompt(
-					req.body.prompt,
-					req.body.profileId as string | undefined,
-				);
-			} catch (error) {
-				return reply.code(502).send({
-					error: error instanceof Error ? error.message : String(error),
-				});
 			}
 		},
 	);

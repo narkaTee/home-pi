@@ -49,6 +49,25 @@ async function sharedModelDefaults(sharedDir: string) {
 	};
 }
 
+/** Lists Pi sessions stored under a profile without loading their runtimes. */
+export async function listSessions(
+	resources: Pick<RuntimeResources, "profileDir" | "cwd">,
+) {
+	const sessionDir = join(resources.profileDir, "sessions");
+	return SessionManager.list(resources.cwd, sessionDir);
+}
+
+export function findSessionPath(
+	resources: Pick<RuntimeResources, "profileDir" | "cwd">,
+	sessionId: string,
+) {
+	return SessionManager.findById(
+		resources.cwd,
+		sessionId,
+		join(resources.profileDir, "sessions"),
+	);
+}
+
 export async function createSession(
 	resources: RuntimeResources,
 	options: { sessionId?: string } = {},

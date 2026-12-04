@@ -7,7 +7,6 @@ export function createAccess(standalone: boolean, isAdmin: AdminVerifier) {
 		allowRequest(req: FastifyRequest) {
 			const address = req.raw.socket.remoteAddress;
 			return (
-				req.url.split("?")[0] === "/rpc/conversation" ||
 				standalone ||
 				// only allow requests from the Homeassistant supervisor
 				address === "172.30.32.2" ||
@@ -16,13 +15,8 @@ export function createAccess(standalone: boolean, isAdmin: AdminVerifier) {
 		},
 		async authorize(
 			req: FastifyRequest,
-			operation: import("@home-pi/pi-server").Operation,
+			_operation: import("@home-pi/pi-server").Operation,
 		) {
-			if (
-				operation === "conversation" &&
-				req.url.split("?")[0] === "/rpc/conversation"
-			)
-				return true;
 			if (standalone) {
 				const host = req.headers.host;
 				return (

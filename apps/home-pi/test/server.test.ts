@@ -56,18 +56,6 @@ test("HA mode denies editor access when ingress has no user identity", async () 
 		assert.equal(response.statusCode, 403);
 	}));
 
-test("HA mode forwards administrator ingress prompts to the runtime", async () =>
-	withHaServer(async (app) => {
-		const response = await app.inject({
-			method: "POST",
-			url: "/api/prompt",
-			remoteAddress: "172.30.32.2",
-			payload: { prompt: "hi" },
-			headers: { ...local, "x-remote-user-id": "admin" },
-		});
-		assert.equal(response.json().text, "reply: hi");
-	}));
-
 async function withLocalServer(
 	run: (app: Awaited<ReturnType<typeof createServer>>) => Promise<void>,
 ) {
@@ -128,28 +116,6 @@ test("configuration reads reject files outside the allowlist", async () =>
 			headers: local,
 		});
 		assert.equal(response.statusCode, 404);
-	}));
-
-test("authorized local prompts are forwarded to the runtime", async () =>
-	withLocalServer(async (app) => {
-		const response = await app.inject({
-			method: "POST",
-			url: "/api/prompt",
-			headers: local,
-			payload: { prompt: "hi" },
-		});
-		assert.equal(response.json().text, "reply: hi");
-	}));
-
-test("prompt endpoint rejects an empty prompt", async () =>
-	withLocalServer(async (app) => {
-		const response = await app.inject({
-			method: "POST",
-			url: "/api/prompt",
-			headers: local,
-			payload: { prompt: "" },
-		});
-		assert.equal(response.statusCode, 400);
 	}));
 
 test("local server serves the frontend root", async () =>
