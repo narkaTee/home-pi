@@ -10,7 +10,8 @@ import {
 } from "@home-pi/pi-runtime";
 import { createServer, DirectoryConfigStore, PiService } from "../src/index.js";
 
-test("Pi session history is stored under its profile and reopened by Pi ID", async () => {
+test("Pi session history survives idle eviction and reopens by Pi ID", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
 	const root = await mkdtemp(join(tmpdir(), "pi-session-storage-"));
 	try {
 		const store = new DirectoryConfigStore(join(root, "data"));
@@ -66,6 +67,26 @@ test("Pi session history is stored under its profile and reopened by Pi ID", asy
 		} finally {
 			restored.dispose();
 		}
+		const service = new PiService(store, cwd);
+		await service.openSession(profile.id, id);
+		t.mock.timers.tick(10 * 60 * 1000 - 1);
+		assert.equal(service.sessionSnapshot(profile.id, id).sessionId, id);
+		t.mock.timers.tick(1);
+		assert.throws(
+			() => service.sessionSnapshot(profile.id, id),
+			/SESSION_LOST/,
+		);
+		assert.equal((await service.listSessions(profile.id))[0].sessionId, id);
+		await service.openSession(profile.id, id);
+		assert.ok(
+			service
+				.sessionSnapshot(profile.id, id)
+				.messages.some(
+					(message) =>
+						message.role === "user" && message.content === "stored message",
+				),
+		);
+		t.mock.timers.tick(10 * 60 * 1000);
 		await assert.rejects(
 			createSession(
 				{ ...resources, profileDir: store.profileDir("default") },

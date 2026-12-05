@@ -56,6 +56,56 @@ test("session deletion blocks concurrent opens and repeated deletes", async () =
 	}
 });
 
+test("idle eviction resets on open and waits until a running turn settles", async (t) => {
+	const idle = 10 * 60 * 1000;
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const root = await mkdtemp(join(tmpdir(), "session-idle-"));
+	const store = new DirectoryConfigStore(root);
+	await store.init();
+	let finish = () => {};
+	const turn = new Promise<void>((resolve) => {
+		finish = resolve;
+	});
+	let disposed = 0;
+	const service = new PiService(
+		store,
+		root,
+		async () =>
+			({
+				sessionId: "idle-id",
+				messages: [],
+				subscribe: () => () => {},
+				prompt: () => turn,
+				dispose: () => {
+					disposed++;
+				},
+			}) as unknown as PiSession,
+	);
+	const events: string[] = [];
+	service.subscribe((event) => events.push(event.type));
+	try {
+		await service.createSession("default");
+		t.mock.timers.tick(idle - 1);
+		await service.openSession("default", "idle-id");
+		t.mock.timers.tick(idle - 1);
+		assert.equal(disposed, 0);
+		await service.startTurn("default", "idle-id", "hello");
+		t.mock.timers.tick(idle * 2);
+		assert.equal(disposed, 0);
+		finish();
+		await new Promise((resolve) => setImmediate(resolve));
+		t.mock.timers.tick(idle - 1);
+		assert.equal(disposed, 0);
+		t.mock.timers.tick(1);
+		assert.equal(disposed, 1);
+		assert.equal(events.at(-1), "session_deleted");
+		assert.deepEqual(await service.listSessions("default"), []);
+	} finally {
+		finish();
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
 test("session registry creates, observes, and protects active sessions", async () => {
 	const root = await mkdtemp(join(tmpdir(), "session-service-"));
 	const store = new DirectoryConfigStore(root);
