@@ -1,6 +1,6 @@
 # home-pi app
 
-The Home Assistant app composes the workspace packages. Its conversation API is unauthenticated on the internal network; any reachable peer can send prompts. The configuration editor uses ingress administrator checks and the app requests broad Home Assistant Core API access for those checks. Do not publish the internal port to an untrusted network.
+The Home Assistant app composes the workspace packages. It trusts direct session WebSocket requests from the HA bridge gateway for the Assist integration. Ingress WebSocket clients and the configuration editor require an administrator. Do not publish the app port.
 
 ## Development
 

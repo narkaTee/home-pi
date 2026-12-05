@@ -8,6 +8,13 @@ import {
 import { flush } from "solid-js";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "../App";
+import { sessionUrl } from "../session-client";
+
+test("keeps the ingress prefix in the WebSocket URL", () => {
+	expect(
+		sessionUrl("https://ha.example/api/hassio_ingress/token/#/settings").href,
+	).toBe("wss://ha.example/api/hassio_ingress/token/api/sessions/ws");
+});
 
 const profiles = [
 	{ id: "default", name: "Default" },
@@ -20,8 +27,74 @@ function reply(value: unknown, status = 200) {
 		headers: { "Content-Type": "application/json" },
 	});
 }
+interface Command {
+	id: string;
+	op: string;
+	profileId: string;
+	sessionId?: string;
+	text?: string;
+}
+const sockets: MockSocket[] = [];
+class MockSocket extends EventTarget {
+	static OPEN = 1;
+	readyState = 0;
+	commands: Command[] = [];
+	constructor() {
+		super();
+		sockets.push(this);
+		queueMicrotask(() => {
+			if (this.readyState === 0) {
+				this.readyState = 1;
+				this.dispatchEvent(new Event("open"));
+			}
+		});
+	}
+	frame(payload: object) {
+		this.dispatchEvent(
+			new MessageEvent("message", { data: JSON.stringify(payload) }),
+		);
+	}
+	event(
+		type: string,
+		profileId: string,
+		sessionId: string,
+		event?: unknown,
+		busy?: boolean,
+	) {
+		this.frame({ kind: "event", type, profileId, sessionId, event, busy });
+	}
+	send(text: string) {
+		const command = JSON.parse(text) as Command;
+		const { id, op, profileId, sessionId } = command;
+		this.commands.push(command);
+		queueMicrotask(() => {
+			if (this.readyState !== 1) return;
+			let result: unknown;
+			if (op === "watch") result = { profileId, sessions: [] };
+			if (op === "attach")
+				result = {
+					profileId,
+					sessionId,
+					busy: false,
+					messages: [{ role: "user", content: "Saved history" }],
+				};
+			if (op === "create") {
+				result = { profileId, sessionId: "new-id" };
+				this.event("session_created", profileId, "new-id");
+			}
+			this.frame({ kind: "response", id, ok: true, result });
+		});
+	}
+	close() {
+		if (this.readyState === 3) return;
+		this.readyState = 3;
+		this.dispatchEvent(new Event("close"));
+	}
+}
 beforeEach(() => {
 	window.location.hash = "#/";
+	sockets.length = 0;
+	vi.stubGlobal("WebSocket", MockSocket);
 	vi.stubGlobal("scrollTo", vi.fn());
 	calls = [];
 	vi.stubGlobal(
@@ -35,12 +108,7 @@ beforeEach(() => {
 			if (path === "api/files/models.json") return reply({ providers: {} });
 			if (path.endsWith("/settings"))
 				return reply({ defaultTools: [], unknown: "keep" });
-			if (path === "api/prompt")
-				return reply({
-					messages: [
-						{ role: "assistant", content: [{ type: "text", text: "Hello" }] },
-					],
-				});
+
 			return reply({ error: "missing" }, 404);
 		}),
 	);
@@ -51,24 +119,91 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-test("sends a one-shot prompt with the selected profile", async () => {
+test("watches sessions and renders partial responses and tool activity", async () => {
 	render(() => <App />);
+	await screen.findByText("No sessions");
 	await screen.findByRole("link", { name: "Settings" });
-	const selector = (await screen.findByLabelText(
-		"Profile",
-	)) as HTMLSelectElement;
-	await waitFor(() => expect(selector.options).toHaveLength(2));
+	const selector = screen.getByLabelText("Profile");
 	fireEvent.change(selector, { target: { value: "test" } });
-	flush();
-	fireEvent.input(screen.getByLabelText("Prompt"), { target: { value: "Hi" } });
+	const socket = sockets[0];
+	await waitFor(() =>
+		expect(socket.commands).toContainEqual(
+			expect.objectContaining({ op: "watch", profileId: "test" }),
+		),
+	);
+	await waitFor(() => expect(selector).toBeEnabled());
+	socket.event("session_created", "test", "external-id");
+	fireEvent.click(await screen.findByRole("button", { name: "external-id" }));
+	const prompt = await screen.findByLabelText("Prompt");
+	expect(await screen.findByText("Saved history")).toBeInTheDocument();
+	fireEvent.input(prompt, { target: { value: "Hi" } });
 	flush();
 	fireEvent.click(screen.getByRole("button", { name: "Send" }));
-	await screen.findByText("Hello");
-	const call = calls.find((item) => item.path === "api/prompt");
-	expect(JSON.parse(String(call?.init?.body))).toEqual({
-		prompt: "Hi",
-		profileId: "test",
+	await waitFor(() =>
+		expect(socket.commands).toContainEqual(
+			expect.objectContaining({
+				op: "turn",
+				profileId: "test",
+				sessionId: "external-id",
+				text: "Hi",
+			}),
+		),
+	);
+	const assistant = (text: string) => ({
+		role: "assistant",
+		content: [{ type: "text", text }],
 	});
+	socket.event("session_updated", "test", "external-id", undefined, true);
+	socket.event("session_event", "test", "external-id", {
+		type: "message_update",
+		message: assistant("Partial"),
+	});
+	expect(await screen.findByText("Partial")).toBeInTheDocument();
+	socket.event("session_event", "test", "external-id", {
+		type: "tool_execution_start",
+		toolCallId: "t1",
+		toolName: "lookup",
+	});
+	expect(await screen.findByText("lookup (running)")).toBeInTheDocument();
+	socket.event("session_event", "test", "external-id", {
+		type: "tool_execution_end",
+		toolCallId: "t1",
+		result: { ok: true },
+	});
+	expect(await screen.findByText("lookup (completed)")).toBeInTheDocument();
+	socket.event("session_event", "test", "external-id", {
+		type: "message_end",
+		message: assistant("Complete"),
+	});
+	expect(await screen.findByText("Complete")).toBeInTheDocument();
+	expect(screen.queryByText("Partial")).not.toBeInTheDocument();
+});
+
+test("reconnects and reloads the selected session without replaying a turn", async () => {
+	render(() => <App />);
+	const button = await screen.findByRole("button", { name: "New session" });
+	await waitFor(() => expect(button).toBeEnabled());
+	fireEvent.click(button);
+	const prompt = await screen.findByLabelText("Prompt");
+	fireEvent.input(prompt, { target: { value: "Hi" } });
+	flush();
+	fireEvent.click(screen.getByRole("button", { name: "Send" }));
+	await waitFor(() =>
+		expect(sockets[0].commands.some((command) => command.op === "turn")).toBe(
+			true,
+		),
+	);
+	sockets[0].close();
+	await screen.findByText("Disconnected. Reconnecting…");
+	await waitFor(
+		() =>
+			expect(sockets[1]?.commands.map((command) => command.op)).toEqual([
+				"watch",
+				"attach",
+			]),
+		{ timeout: 3000 },
+	);
+	expect(sockets[1].commands[1].sessionId).toBe("new-id");
 });
 
 test("opens settings directly from its hash route", async () => {
@@ -78,20 +213,19 @@ test("opens settings directly from its hash route", async () => {
 	expect(window.location.hash).toBe("#/settings");
 });
 
-test("keeps the prompt draft and response across route changes", async () => {
+test("keeps the selected session and draft across routes on one connection", async () => {
 	render(() => <App />);
+	const button = await screen.findByRole("button", { name: "New session" });
+	await waitFor(() => expect(button).toBeEnabled());
+	fireEvent.click(button);
 	const prompt = await screen.findByLabelText("Prompt");
 	fireEvent.input(prompt, { target: { value: "Draft" } });
 	flush();
-	fireEvent.click(screen.getByRole("button", { name: "Send" }));
-	await screen.findByText("Hello");
 	fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
 	await screen.findByLabelText("Name");
 	fireEvent.click(screen.getByRole("link", { name: "Conversation" }));
-	expect(await screen.findByText("Hello")).toBeInTheDocument();
-	expect((screen.getByLabelText("Prompt") as HTMLTextAreaElement).value).toBe(
-		"Draft",
-	);
+	expect(await screen.findByLabelText("Prompt")).toHaveValue("Draft");
+	expect(sockets).toHaveLength(1);
 });
 
 test("retains unsaved profile edits when switching is cancelled", async () => {
@@ -208,5 +342,7 @@ test("reports missing editor access and leaves prompts available", async () => {
 	expect(
 		screen.queryByRole("link", { name: "Settings" }),
 	).not.toBeInTheDocument();
-	expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
+	expect(
+		await screen.findByRole("heading", { name: "Conversation" }),
+	).toBeInTheDocument();
 });

@@ -2,12 +2,26 @@ import type { FastifyRequest } from "fastify";
 
 export type AdminVerifier = (id: string) => Promise<boolean>;
 
-export function createAccess(standalone: boolean, isAdmin: AdminVerifier) {
-	return {
+export function createAccess(
+	standalone: boolean,
+	isAdmin: AdminVerifier,
+	allowedOrigins: readonly string[] = [],
+) {
+	// HA Core uses host networking and reaches the app through the hassio bridge gateway.
+	const internalSessionRequest = (req: FastifyRequest) =>
+		!standalone &&
+		req.url.split("?")[0] === "/api/sessions/ws" &&
+		["172.30.32.1", "::ffff:172.30.32.1", "fd0c:ac1e:2100::1"].includes(
+			req.raw.socket.remoteAddress ?? "",
+		) &&
+		req.headers.origin === undefined &&
+		req.headers["x-remote-user-id"] === undefined;
+	const access = {
 		allowRequest(req: FastifyRequest) {
 			const address = req.raw.socket.remoteAddress;
 			return (
 				standalone ||
+				internalSessionRequest(req) ||
 				// only allow requests from the Homeassistant supervisor
 				address === "172.30.32.2" ||
 				address === "::ffff:172.30.32.2"
@@ -15,7 +29,7 @@ export function createAccess(standalone: boolean, isAdmin: AdminVerifier) {
 		},
 		async authorize(
 			req: FastifyRequest,
-			_operation: import("@home-pi/pi-server").Operation,
+			operation: import("@home-pi/pi-server").Operation,
 		) {
 			if (standalone) {
 				const host = req.headers.host;
@@ -28,6 +42,12 @@ export function createAccess(standalone: boolean, isAdmin: AdminVerifier) {
 					(!req.headers.origin || req.headers.origin === `http://${host}`)
 				);
 			}
+			if (internalSessionRequest(req))
+				return (
+					operation === "session:create" ||
+					operation === "session:observe" ||
+					operation === "session:control"
+				);
 			const id = req.headers["x-remote-user-id"];
 			if (typeof id !== "string" || !id) return false;
 			try {
@@ -35,6 +55,21 @@ export function createAccess(standalone: boolean, isAdmin: AdminVerifier) {
 			} catch {
 				return false;
 			}
+		},
+	};
+	return {
+		...access,
+		async authorizeWebSocket(req: FastifyRequest) {
+			if (internalSessionRequest(req)) return true;
+			const { origin, host } = req.headers;
+			if (!access.allowRequest(req) || !host || !origin || origin === "null")
+				return false;
+			if (
+				origin !== `${req.protocol}://${host}` &&
+				(standalone || !allowedOrigins.includes(origin))
+			)
+				return false;
+			return access.authorize(req, "session:observe");
 		},
 	};
 }

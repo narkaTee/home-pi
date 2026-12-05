@@ -227,6 +227,19 @@ button:disabled {
 .response {
 	border-top: 1px solid var(--border);
 }
+.session-content {
+	min-width: 0;
+}
+.chat-message {
+	padding: 12px 0;
+	border-bottom: 1px solid var(--border);
+}
+.chat-message h3 {
+	text-transform: capitalize;
+}
+.session-content form {
+	margin-top: 16px;
+}
 .response-text {
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;

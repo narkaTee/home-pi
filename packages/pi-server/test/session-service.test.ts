@@ -7,6 +7,55 @@ import type { PiSession } from "@home-pi/pi-runtime";
 import { DirectoryConfigStore } from "../src/config-store.js";
 import { PiService } from "../src/pi-service.js";
 
+test("session deletion blocks concurrent opens and repeated deletes", async () => {
+	const root = await mkdtemp(join(tmpdir(), "session-delete-"));
+	const store = new DirectoryConfigStore(root);
+	await store.init();
+	let release = () => {};
+	let entered = () => {};
+	const pending = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	const started = new Promise<void>((resolve) => {
+		entered = resolve;
+	});
+	const service = new PiService(
+		store,
+		root,
+		async () =>
+			({
+				sessionId: "same-id",
+				messages: [],
+				subscribe: () => () => {},
+				dispose: () => {},
+			}) as unknown as PiSession,
+	);
+	try {
+		await service.createSession("default");
+		const original = store.getProfile.bind(store);
+		store.getProfile = async (id) => {
+			entered();
+			await pending;
+			return original(id);
+		};
+		const deletion = service.deleteSession("default", "same-id");
+		await started;
+		await assert.rejects(
+			service.openSession("default", "same-id"),
+			/SESSION_BUSY/,
+		);
+		await assert.rejects(
+			service.deleteSession("default", "same-id"),
+			/SESSION_BUSY/,
+		);
+		release();
+		await deletion;
+	} finally {
+		release();
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
 test("session registry creates, observes, and protects active sessions", async () => {
 	const root = await mkdtemp(join(tmpdir(), "session-service-"));
 	const store = new DirectoryConfigStore(root);
@@ -62,6 +111,7 @@ test("session registry creates, observes, and protects active sessions", async (
 			"session_created",
 			"session_updated",
 			"session_updated",
+			"turn_finished",
 			"session_deleted",
 		]);
 	} finally {

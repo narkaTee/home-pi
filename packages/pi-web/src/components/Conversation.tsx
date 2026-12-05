@@ -1,165 +1,244 @@
-import { createMemo, createSignal, For, Show } from "solid-js";
-import {
-	api,
-	jsonOptions,
-	message,
-	type PiMessage,
-	type Profile,
-	type PromptResult,
-} from "../api";
+import { createEffect, createSignal, For, Show } from "solid-js";
+import type { Profile } from "../api";
+import type { createConversationState } from "../conversation-state";
+import type { Message } from "../session-client";
 
-export function createConversationState() {
-	const [selected, setSelected] = createSignal("default");
-	const [prompt, setPrompt] = createSignal("");
-	const [busy, setBusy] = createSignal(false);
-	const [status, setStatus] = createSignal("");
-	const [response, setResponse] = createSignal("");
-	const [diagnostics, setDiagnostics] = createSignal("");
-	const [error, setError] = createSignal(false);
-	const [hasResponse, setHasResponse] = createSignal(false);
-	return {
-		selected,
-		setSelected,
-		prompt,
-		setPrompt,
-		busy,
-		setBusy,
-		status,
-		setStatus,
-		response,
-		setResponse,
-		diagnostics,
-		setDiagnostics,
-		error,
-		setError,
-		hasResponse,
-		setHasResponse,
-	};
+function TranscriptMessage(props: { message: Message; partial?: boolean }) {
+	return (
+		<article class="chat-message">
+			<h3>
+				{props.message.role === "toolResult"
+					? (props.message.toolName ?? "Tool result")
+					: props.message.role}
+			</h3>
+			{typeof props.message.content === "string" ? (
+				<div class="response-text">{props.message.content}</div>
+			) : (
+				<For each={props.message.content ?? []}>
+					{(block) => {
+						if (block.type === "text")
+							return <div class="response-text">{block.text}</div>;
+						if (block.type === "thinking")
+							return (
+								<details>
+									<summary>Thinking</summary>
+									<div class="response-text">{block.thinking}</div>
+								</details>
+							);
+						if (block.type === "toolCall")
+							return (
+								<details open={props.partial}>
+									<summary>{block.name ?? "Tool call"}</summary>
+									<pre>{JSON.stringify(block.arguments, null, 2)}</pre>
+								</details>
+							);
+						return (
+							<details>
+								<summary>{block.type}</summary>
+								<pre>{JSON.stringify(block, null, 2)}</pre>
+							</details>
+						);
+					}}
+				</For>
+			)}
+			<Show when={props.message.errorMessage}>
+				<p class="status error">{props.message.errorMessage}</p>
+			</Show>
+		</article>
+	);
 }
 
 export default function Conversation(props: {
 	profiles: Profile[];
 	state: ReturnType<typeof createConversationState>;
 }) {
-	const {
-		selected,
-		setSelected,
-		prompt,
-		setPrompt,
-		busy,
-		setBusy,
-		status,
-		setStatus,
-		response,
-		setResponse,
-		diagnostics,
-		setDiagnostics,
-		error,
-		setError,
-		hasResponse,
-		setHasResponse,
-	} = props.state;
-	const effectiveProfile = createMemo(() =>
-		props.profiles.some((profile) => profile.id === selected())
-			? selected()
-			: "default",
+	const state = props.state;
+	const [diagnosticsOpen, setDiagnosticsOpen] = createSignal(false);
+	createEffect(
+		() =>
+			state.connection() === "connected" &&
+			!state.working() &&
+			state.profile() !== "default" &&
+			!props.profiles.some((profile) => profile.id === state.profile()),
+		(missing) => {
+			if (missing) queueMicrotask(() => void state.changeProfile("default"));
+		},
 	);
-	async function send(event: SubmitEvent) {
-		event.preventDefault();
-		setBusy(true);
-		setStatus("Waiting for Pi…");
-		setError(false);
-		setResponse("");
-		setDiagnostics("");
-		setHasResponse(false);
-		try {
-			const result = await api<PromptResult>(
-				"api/prompt",
-				jsonOptions("POST", {
-					prompt: prompt(),
-					profileId: effectiveProfile(),
-				}),
-			);
-			const assistant = (Array.isArray(result.messages) ? result.messages : [])
-				.filter((item: PiMessage) => item.role === "assistant")
-				.at(-1);
-			const text = (assistant?.content || [])
-				.filter((part) => part.type === "text")
-				.map((part) => part.text)
-				.join("\n");
-			setResponse(
-				text ||
-					assistant?.errorMessage ||
-					result.error ||
-					"No text response. See session diagnostics.",
-			);
-			setHasResponse(true);
-			setDiagnostics(JSON.stringify(result, null, 2));
-			setStatus("");
-		} catch (err) {
-			setStatus(message(err));
-			setError(true);
-			setDiagnostics(message(err));
-		} finally {
-			setBusy(false);
-		}
-	}
 	return (
 		<section class="card" aria-labelledby="conversation-title">
 			<div class="card-header">
 				<h2 id="conversation-title">Conversation</h2>
-				<p>
-					Send a one-shot prompt to a profile. Each prompt starts a new session.
-				</p>
 			</div>
-			<form class="card-content" onSubmit={send}>
-				<label for="prompt-profile">Profile</label>
-				<select
-					id="prompt-profile"
-					value={effectiveProfile()}
-					onChange={(e) => setSelected(e.currentTarget.value)}
-				>
-					<For each={props.profiles}>
-						{(profile) => <option value={profile.id}>{profile.name}</option>}
-					</For>
-				</select>
-				<label for="prompt">Prompt</label>
-				<textarea
-					id="prompt"
-					rows={4}
-					placeholder="Ask a question"
-					required
-					value={prompt()}
-					onInput={(e) => setPrompt(e.currentTarget.value)}
-				/>
-				<div class="actions">
-					<span
-						class={["status", { error: error() }]}
-						role="status"
-						aria-live="polite"
+			<div class="card-content settings-layout">
+				<aside aria-label="Sessions">
+					<label for="prompt-profile">Profile</label>
+					<select
+						id="prompt-profile"
+						value={state.profile()}
+						disabled={state.connection() !== "connected" || state.working()}
+						onChange={(event) =>
+							void state.changeProfile(event.currentTarget.value)
+						}
 					>
-						{status()}
-					</span>
-					<button type="submit" disabled={busy()}>
-						Send
-					</button>
-				</div>
-			</form>
-			<Show when={hasResponse()}>
-				<div class="card-content response">
-					<h3>Response</h3>
-					<div class="response-text">{response()}</div>
-				</div>
-			</Show>
-			<Show when={diagnostics()}>
-				<details class="diagnostics" open={error()}>
-					<summary>Session diagnostics</summary>
-					<p>
-						Raw messages, events and errors may contain sensitive information.
+						<For each={props.profiles}>
+							{(profile) => <option value={profile.id}>{profile.name}</option>}
+						</For>
+					</select>
+					<div class="list-heading">
+						<h3>Sessions</h3>
+						<button
+							type="button"
+							class="secondary"
+							disabled={state.connection() !== "connected" || state.working()}
+							onClick={state.create}
+						>
+							New session
+						</button>
+					</div>
+					<ul class="profile-list">
+						<For each={state.sessions()} fallback={<li>No sessions</li>}>
+							{(item) => (
+								<li>
+									<button
+										type="button"
+										class="profile-item"
+										aria-current={
+											state.session() === item.sessionId ? "true" : undefined
+										}
+										disabled={
+											state.connection() !== "connected" || state.working()
+										}
+										onClick={() => void state.open(item.sessionId)}
+									>
+										{item.name || item.sessionId}
+										{item.busy ? " (running)" : ""}
+									</button>
+								</li>
+							)}
+						</For>
+					</ul>
+				</aside>
+				<div class="session-content">
+					<p class="status" role="status">
+						{state.connection() === "connecting"
+							? "Connecting to Pi…"
+							: state.connection() === "disconnected"
+								? "Disconnected. Reconnecting…"
+								: state.status()}
 					</p>
-					<pre>{diagnostics()}</pre>
-				</details>
-			</Show>
+					<Show when={state.error()}>
+						<p class="status error" role="alert">
+							{state.error()}
+						</p>
+					</Show>
+					<Show
+						when={state.session()}
+						fallback={
+							<p>Select or create a session to start a conversation.</p>
+						}
+					>
+						<section aria-label="Transcript">
+							<For
+								each={state.messages().filter((item) => item.role !== "system")}
+							>
+								{(item) => <TranscriptMessage message={item} />}
+							</For>
+							<Show when={state.partial()}>
+								{(item) => <TranscriptMessage message={item()} partial />}
+							</Show>
+						</section>
+						<Show when={Object.keys(state.tools()).length}>
+							<section aria-label="Tool activity">
+								<h3>Tool activity</h3>
+								<For each={Object.values(state.tools())}>
+									{(tool) => (
+										<details>
+											<summary>
+												{tool.name} ({tool.status})
+											</summary>
+											<pre>
+												{JSON.stringify(
+													{ arguments: tool.args, output: tool.output },
+													null,
+													2,
+												)}
+											</pre>
+										</details>
+									)}
+								</For>
+							</section>
+						</Show>
+						<form
+							onSubmit={(event) => {
+								event.preventDefault();
+								void state.send();
+							}}
+						>
+							<label for="prompt">Prompt</label>
+							<textarea
+								id="prompt"
+								rows={4}
+								placeholder="Ask a question"
+								required
+								value={state.draft()}
+								onInput={(event) => state.setDraft(event.currentTarget.value)}
+							/>
+							<div class="actions">
+								<button
+									type="button"
+									class="secondary"
+									disabled={
+										state.busy() ||
+										state.working() ||
+										state.connection() !== "connected"
+									}
+									onClick={state.remove}
+								>
+									Delete session
+								</button>
+								<Show when={state.busy()}>
+									<button
+										type="button"
+										disabled={state.connection() !== "connected"}
+										onClick={state.abort}
+									>
+										Stop
+									</button>
+								</Show>
+								<button
+									type="submit"
+									disabled={
+										state.busy() ||
+										state.working() ||
+										state.connection() !== "connected"
+									}
+								>
+									Send
+								</button>
+							</div>
+						</form>
+						<details
+							class="diagnostics"
+							onToggle={(event) => setDiagnosticsOpen(event.currentTarget.open)}
+						>
+							<summary>Session diagnostics</summary>
+							<p>
+								Raw messages and recent events may contain sensitive
+								information.
+							</p>
+							<Show when={diagnosticsOpen()}>
+								<pre>
+									{JSON.stringify(
+										{ messages: state.messages(), events: state.events() },
+										null,
+										2,
+									)}
+								</pre>
+							</Show>
+						</details>
+					</Show>
+				</div>
+			</div>
 		</section>
 	);
 }

@@ -1,0 +1,221 @@
+import websocket from "@fastify/websocket";
+import type { FastifyInstance } from "fastify";
+import type { AccessPolicy, Operation } from "./index.js";
+import type { PiService, SessionEvent } from "./pi-service.js";
+
+export type SessionService = Pick<
+	PiService,
+	| "subscribe"
+	| "listSessions"
+	| "openSession"
+	| "sessionSnapshot"
+	| "createSession"
+	| "deleteSession"
+	| "startTurn"
+	| "abortSession"
+>;
+
+const operations = {
+	watch: "session:list",
+	unwatch: "session:list",
+	attach: "session:observe",
+	detach: "session:observe",
+	create: "session:create",
+	delete: "session:delete",
+	turn: "session:control",
+	abort: "session:control",
+} as const satisfies Record<string, Operation>;
+const identifiers = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
+const errors = new Set([
+	"INVALID_INPUT",
+	"FORBIDDEN",
+	"PROFILE_BUSY",
+	"SESSION_BUSY",
+	"SESSION_LOST",
+	"SESSION_LIMIT",
+]);
+
+export async function registerSessionSocket(
+	app: FastifyInstance,
+	service: SessionService,
+	access: AccessPolicy,
+) {
+	await app.register(websocket, { options: { maxPayload: 1024 * 1024 } });
+	app.get(
+		"/api/sessions/ws",
+		{
+			websocket: true,
+			preValidation: async (req, reply) => {
+				if (!(await access.authorizeWebSocket?.(req)))
+					return reply.code(403).send({ error: "Forbidden" });
+			},
+		},
+		(socket, req) => {
+			const watches = new Map<string, SessionEvent[] | null>();
+			const attached = new Set<string>();
+			const send = (payload: unknown) => {
+				if (socket.readyState !== socket.OPEN) return;
+				try {
+					socket.send(JSON.stringify(payload));
+				} catch {
+					socket.terminate();
+				}
+			};
+			const unsubscribe = service.subscribe((event) => {
+				const { type, profileId, sessionId } = event;
+				const watch = watches.get(profileId);
+				const attachment = `${profileId}:${sessionId}`;
+				const watching =
+					watch !== undefined &&
+					type !== "session_event" &&
+					type !== "turn_finished" &&
+					type !== "session_error";
+				const observing =
+					attached.has(attachment) ||
+					(type === "profile_deleted" &&
+						[...attached].some((key) => key.startsWith(`${profileId}:`)));
+				if (watching && watch) watch.push(event);
+				if (observing || (watching && watch === null))
+					send({ kind: "event", ...event });
+				if (type === "session_deleted") attached.delete(attachment);
+				if (type === "profile_deleted") {
+					for (const key of attached)
+						if (key.startsWith(`${profileId}:`)) attached.delete(key);
+				}
+			});
+			socket.on("close", unsubscribe);
+			socket.on("error", () => socket.terminate());
+
+			async function handle(raw: string, binary: boolean) {
+				let id: string | null = null;
+				try {
+					if (binary) throw new Error("INVALID_INPUT");
+					let command: Record<string, unknown>;
+					try {
+						command = JSON.parse(raw);
+					} catch {
+						throw new Error("INVALID_INPUT");
+					}
+					if (!command || typeof command !== "object" || Array.isArray(command))
+						throw new Error("INVALID_INPUT");
+					if (
+						typeof command.id !== "string" ||
+						!command.id ||
+						command.id.length > 128
+					)
+						throw new Error("INVALID_INPUT");
+					id = command.id;
+					const { op, profileId, sessionId, text } = command;
+					if (
+						typeof op !== "string" ||
+						!Object.hasOwn(operations, op) ||
+						typeof profileId !== "string" ||
+						!identifiers.test(profileId)
+					)
+						throw new Error("INVALID_INPUT");
+					const action = op as keyof typeof operations;
+					const scoped =
+						action !== "watch" && action !== "unwatch" && action !== "create";
+					if (
+						scoped &&
+						(typeof sessionId !== "string" || !identifiers.test(sessionId))
+					)
+						throw new Error("INVALID_INPUT");
+					const session = scoped ? String(sessionId) : undefined;
+					if (
+						!(await access.authorize(req, operations[action], {
+							profileId,
+							sessionId: session,
+						}))
+					)
+						throw new Error("FORBIDDEN");
+					if (socket.readyState !== socket.OPEN) return;
+					const key = `${profileId}:${session}`;
+					const ok = (result?: unknown) =>
+						send({ kind: "response", id, ok: true, result });
+					switch (action) {
+						case "watch": {
+							const pending: SessionEvent[] = [];
+							watches.set(profileId, pending);
+							try {
+								const snapshot = await service.listSessions(profileId);
+								const sessions = new Map(
+									snapshot.map((item) => [item.sessionId, item]),
+								);
+								for (const event of pending) {
+									if (event.type === "profile_deleted") sessions.clear();
+									if (!event.sessionId) continue;
+									if (event.type === "session_deleted")
+										sessions.delete(event.sessionId);
+									if (
+										event.type === "session_created" ||
+										event.type === "session_updated"
+									)
+										sessions.set(event.sessionId, {
+											profileId,
+											sessionId: event.sessionId,
+											name: sessions.get(event.sessionId)?.name,
+											busy: event.busy ?? false,
+										});
+								}
+								ok({ profileId, sessions: [...sessions.values()] });
+								watches.set(profileId, null);
+							} catch (error) {
+								watches.delete(profileId);
+								throw error;
+							}
+							return;
+						}
+						case "unwatch":
+							watches.delete(profileId);
+							return ok();
+						case "create":
+							return ok(await service.createSession(profileId));
+					}
+					if (!session) throw new Error("INVALID_INPUT");
+					switch (action) {
+						case "attach": {
+							await service.openSession(profileId, session);
+							// No async gap between reading history, sending it, and subscribing.
+							ok(service.sessionSnapshot(profileId, session));
+							attached.add(key);
+							return;
+						}
+						case "detach":
+							attached.delete(key);
+							break;
+						case "delete":
+							await service.deleteSession(profileId, session);
+							break;
+						case "turn":
+							if (typeof text !== "string" || !text.trim())
+								throw new Error("INVALID_INPUT");
+							await service.startTurn(profileId, session, text);
+							break;
+						case "abort":
+							await service.abortSession(profileId, session);
+							break;
+					}
+					ok();
+				} catch (error) {
+					const message = error instanceof Error ? error.message : "";
+					const code =
+						(error as NodeJS.ErrnoException)?.code === "ENOENT"
+							? "NOT_FOUND"
+							: errors.has(message)
+								? message
+								: "SESSION_FAILURE";
+					send({ kind: "response", id, ok: false, error: code });
+				}
+			}
+			let queue = Promise.resolve();
+			socket.on("message", (data, binary) => {
+				queue = queue.then(() =>
+					socket.readyState === socket.OPEN
+						? handle(data.toString(), binary)
+						: undefined,
+				);
+			});
+		},
+	);
+}

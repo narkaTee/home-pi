@@ -2,8 +2,13 @@ import { resolve } from "node:path";
 import staticFiles from "@fastify/static";
 import type { DirectoryConfigStore } from "./config-store.js";
 import type { PromptRuntime } from "./pi-service.js";
+import {
+	registerSessionSocket,
+	type SessionService,
+} from "./session-websocket.js";
 
 export { DirectoryConfigStore } from "./config-store.js";
+export { PiService } from "./pi-service.js";
 
 import Fastify from "fastify";
 
@@ -14,6 +19,11 @@ export interface ConfigStore {
 
 export type Operation =
 	| "conversation"
+	| "session:list"
+	| "session:observe"
+	| "session:create"
+	| "session:delete"
+	| "session:control"
 	| "configuration:read"
 	| "configuration:write";
 
@@ -21,9 +31,13 @@ export interface AccessPolicy {
 	allowRequest(
 		req: import("fastify").FastifyRequest,
 	): boolean | Promise<boolean>;
+	authorizeWebSocket?(
+		req: import("fastify").FastifyRequest,
+	): boolean | Promise<boolean>;
 	authorize(
 		req: import("fastify").FastifyRequest,
 		operation: Operation,
+		target?: { profileId: string; sessionId?: string },
 	): boolean | Promise<boolean>;
 }
 
@@ -33,6 +47,7 @@ export async function createServer(options: {
 	publicDir: string;
 	access: AccessPolicy;
 	profiles?: DirectoryConfigStore;
+	sessions?: SessionService;
 }) {
 	const app = Fastify({ bodyLimit: 1024 * 1024, logger: false });
 
@@ -45,6 +60,8 @@ export async function createServer(options: {
 			return reply.code(403).send({ error: "Forbidden" });
 	});
 
+	if (options.sessions)
+		await registerSessionSocket(app, options.sessions, options.access);
 	const authorized = options.access.authorize;
 
 	if (options.profiles) {

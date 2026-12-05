@@ -2,17 +2,6 @@ export interface Profile {
 	id: string;
 	name: string;
 }
-export interface PiMessage {
-	role: string;
-	content?: Array<{ type: string; text?: string }>;
-	errorMessage?: string;
-}
-export interface PromptResult {
-	messages?: PiMessage[];
-	error?: string;
-	[key: string]: unknown;
-}
-
 export async function api<T = unknown>(
 	path: string,
 	options: RequestInit = {},

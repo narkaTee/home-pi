@@ -14,14 +14,19 @@ const store = new DirectoryConfigStore(
 
 await store.init();
 
+const runtime = new PiService(store, process.env.HOME_PI_CWD || process.cwd());
 const app = await createServer({
 	store,
-	runtime: new PiService(store, process.env.HOME_PI_CWD || process.cwd()),
+	runtime,
+	sessions: runtime,
 	profiles: store,
 	publicDir,
 	access: createAccess(
 		standalone,
 		createAdminVerifier(process.env.SUPERVISOR_TOKEN),
+		process.env.HOME_PI_WS_ORIGINS?.split(",")
+			.map((origin) => origin.trim())
+			.filter(Boolean),
 	),
 });
 

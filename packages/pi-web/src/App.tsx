@@ -1,7 +1,7 @@
 import { createSignal, Loading, onSettled, Show } from "solid-js";
 import { api, message, type Profile } from "./api";
 import { AppContext } from "./app-context";
-import { createConversationState } from "./components/Conversation";
+import { createConversationState } from "./conversation-state";
 import { Router } from "./router";
 import "./style.css";
 

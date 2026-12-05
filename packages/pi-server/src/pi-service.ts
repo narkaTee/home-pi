@@ -17,41 +17,38 @@ export interface PromptRuntime {
 	): Promise<{ sessionId: string | undefined; text: string }>;
 }
 
+export interface SessionEvent {
+	type:
+		| "session_event"
+		| "session_created"
+		| "session_updated"
+		| "session_deleted"
+		| "profile_deleted"
+		| "session_error"
+		| "turn_finished";
+	profileId: string;
+	sessionId?: string;
+	busy?: boolean;
+	event?: unknown;
+}
+
 export class PiService implements PromptRuntime {
 	private sessions = new Map<
 		string,
 		{ session: PiSession; busy: boolean; profileId: string }
 	>();
-	private readonly listeners = new Set<
-		(event: {
-			type: string;
-			profileId: string;
-			sessionId: string;
-			event?: unknown;
-		}) => void
-	>();
-	private emit(event: {
-		type: string;
-		profileId: string;
-		sessionId: string;
-		event?: unknown;
-	}) {
+	private readonly listeners = new Set<(event: SessionEvent) => void>();
+	private emit(event: SessionEvent) {
 		for (const listener of this.listeners) listener(event);
 	}
-	subscribe(
-		listener: (event: {
-			type: string;
-			profileId: string;
-			sessionId: string;
-			event?: unknown;
-		}) => void,
-	) {
+	subscribe(listener: (event: SessionEvent) => void) {
 		this.listeners.add(listener);
 		return () => this.listeners.delete(listener);
 	}
 	private readonly activeProfiles = new Map<string, number>();
 	private readonly deletingProfiles = new Set<string>();
 	private readonly openingSessions = new Set<string>();
+	private readonly deletingSessions = new Set<string>();
 	constructor(
 		private readonly store: DirectoryConfigStore,
 		private readonly cwd: string,
@@ -80,6 +77,7 @@ export class PiService implements PromptRuntime {
 				}
 			}
 			await this.store.deleteProfile(id);
+			this.emit({ type: "profile_deleted", profileId: id });
 		} finally {
 			this.deletingProfiles.delete(id);
 		}
@@ -104,7 +102,11 @@ export class PiService implements PromptRuntime {
 			if (this.sessions.size >= 100) throw new Error("SESSION_LIMIT");
 			const session = await this.createProfileSession(profileId);
 			const sessionId = session.sessionId;
-			this.sessions.set(sessionId, { session, busy: false, profileId });
+			this.sessions.set(`${profileId}:${sessionId}`, {
+				session,
+				busy: false,
+				profileId,
+			});
 			session.subscribe((event) =>
 				this.emit({ type: "session_event", profileId, sessionId, event }),
 			);
@@ -126,7 +128,8 @@ export class PiService implements PromptRuntime {
 				{ profileId, sessionId: item.id, name: item.name, busy: false },
 			]),
 		);
-		for (const [sessionId, entry] of this.sessions)
+		for (const entry of this.sessions.values()) {
+			const sessionId = entry.session.sessionId;
 			if (entry.profileId === profileId)
 				result.set(sessionId, {
 					profileId,
@@ -134,12 +137,15 @@ export class PiService implements PromptRuntime {
 					name: result.get(sessionId)?.name,
 					busy: entry.busy,
 				});
+		}
 		return [...result.values()];
 	}
 	async openSession(profileId: string, sessionId: string) {
+		if (this.deletingSessions.has(`${profileId}:${sessionId}`))
+			throw new Error("SESSION_BUSY");
 		this.beginProfile(profileId);
 		try {
-			let entry = this.sessions.get(sessionId);
+			let entry = this.sessions.get(`${profileId}:${sessionId}`);
 			if (entry && entry.profileId !== profileId)
 				throw new Error("SESSION_LOST");
 			if (!entry) {
@@ -152,7 +158,7 @@ export class PiService implements PromptRuntime {
 						sessionId,
 					});
 					entry = { session, busy: false, profileId };
-					this.sessions.set(sessionId, entry);
+					this.sessions.set(key, entry);
 					session.subscribe((event) =>
 						this.emit({ type: "session_event", profileId, sessionId, event }),
 					);
@@ -160,54 +166,85 @@ export class PiService implements PromptRuntime {
 					this.openingSessions.delete(key);
 				}
 			}
-			return {
-				profileId,
-				sessionId,
-				busy: entry.busy,
-				messages: entry.session.messages,
-			};
 		} finally {
 			this.endProfile(profileId);
 		}
 	}
+	sessionSnapshot(profileId: string, sessionId: string) {
+		const entry = this.sessions.get(`${profileId}:${sessionId}`);
+		if (!entry) throw new Error("SESSION_LOST");
+		return {
+			profileId,
+			sessionId,
+			busy: entry.busy,
+			messages: entry.session.sessionManager
+				.getBranch()
+				.flatMap((item) => (item.type === "message" ? [item.message] : [])),
+		};
+	}
 	async startTurn(profileId: string, sessionId: string, text: string) {
 		if (!text.trim()) throw new Error("INVALID_INPUT");
 		await this.openSession(profileId, sessionId);
-		const entry = this.sessions.get(sessionId);
-		if (!entry || entry.profileId !== profileId)
-			throw new Error("SESSION_LOST");
-		if (entry.busy) throw new Error("SESSION_BUSY");
+		const key = `${profileId}:${sessionId}`;
+		const entry = this.sessions.get(key);
+		if (!entry) throw new Error("SESSION_LOST");
+		if (entry.busy || this.deletingSessions.has(key))
+			throw new Error("SESSION_BUSY");
 		this.beginProfile(profileId);
 		entry.busy = true;
-		this.emit({ type: "session_updated", profileId, sessionId });
-		void entry.session
-			.prompt(text)
-			.catch((error) =>
-				this.emit({
-					type: "session_error",
-					profileId,
-					sessionId,
-					event: String(error),
-				}),
-			)
-			.finally(() => {
+		this.emit({ type: "session_updated", profileId, sessionId, busy: true });
+		void (async () => {
+			let outcome: {
+				status: "completed" | "failed" | "aborted";
+				error?: string;
+			} = { status: "completed" };
+			try {
+				await entry.session.prompt(text);
+				const last = entry.session.messages.at(-1);
+				if (last?.role === "assistant" && last.stopReason === "aborted")
+					outcome = { status: "aborted" };
+				else if (last?.role === "assistant" && last.stopReason === "error")
+					outcome = { status: "failed", error: last.errorMessage };
+			} catch (error) {
+				outcome = { status: "failed", error: String(error) };
+			} finally {
 				entry.busy = false;
 				this.endProfile(profileId);
-				this.emit({ type: "session_updated", profileId, sessionId });
-			});
+				this.emit({
+					type: "session_updated",
+					profileId,
+					sessionId,
+					busy: false,
+				});
+				this.emit({
+					type: "turn_finished",
+					profileId,
+					sessionId,
+					event: outcome,
+				});
+			}
+		})();
 	}
+
 	async abortSession(profileId: string, sessionId: string) {
-		const entry = this.sessions.get(sessionId);
+		if (
+			this.deletingSessions.has(`${profileId}:${sessionId}`) ||
+			this.deletingProfiles.has(profileId)
+		)
+			throw new Error("SESSION_BUSY");
+		const entry = this.sessions.get(`${profileId}:${sessionId}`);
 		if (!entry || entry.profileId !== profileId)
 			throw new Error("SESSION_LOST");
 		await entry.session.abort();
 	}
 	async deleteSession(profileId: string, sessionId: string) {
+		const key = `${profileId}:${sessionId}`;
+		if (this.openingSessions.has(key) || this.deletingSessions.has(key))
+			throw new Error("SESSION_BUSY");
 		this.beginProfile(profileId);
+		this.deletingSessions.add(key);
 		try {
-			if (this.openingSessions.has(`${profileId}:${sessionId}`))
-				throw new Error("SESSION_BUSY");
-			const entry = this.sessions.get(sessionId);
+			const entry = this.sessions.get(`${profileId}:${sessionId}`);
 			if (entry && entry.profileId !== profileId)
 				throw new Error("SESSION_LOST");
 			if (entry?.busy) throw new Error("SESSION_BUSY");
@@ -219,22 +256,35 @@ export class PiService implements PromptRuntime {
 			if (!entry && !path) throw new Error("SESSION_LOST");
 			if (entry) {
 				entry.session.dispose();
-				this.sessions.delete(sessionId);
+				this.sessions.delete(key);
 			}
 			if (path) await unlink(path);
 			this.emit({ type: "session_deleted", profileId, sessionId });
 		} finally {
+			this.deletingSessions.delete(key);
 			this.endProfile(profileId);
 		}
 	}
 	async conversation(text: string, id?: string, profileId?: string) {
 		const selected =
 			profileId ??
-			(id ? this.sessions.get(id)?.profileId : undefined) ??
+			(id
+				? [...this.sessions.values()].find(
+						(entry) => entry.session.sessionId === id,
+					)?.profileId
+				: undefined) ??
 			"default";
 		this.beginProfile(selected);
 		try {
-			let entry = id ? this.sessions.get(id) : undefined;
+			let entry = id ? this.sessions.get(`${selected}:${id}`) : undefined;
+			if (
+				!entry &&
+				id &&
+				[...this.sessions.values()].some(
+					(item) => item.session.sessionId === id,
+				)
+			)
+				throw new Error("SESSION_PROFILE_MISMATCH");
 			if (entry && profileId && profileId !== entry.profileId)
 				throw new Error("SESSION_PROFILE_MISMATCH");
 			if (!entry) {
@@ -249,7 +299,7 @@ export class PiService implements PromptRuntime {
 					});
 					id = session.sessionId;
 					entry = { session, busy: false, profileId: selected };
-					this.sessions.set(id, entry);
+					this.sessions.set(`${selected}:${id}`, entry);
 				} finally {
 					if (opening) this.openingSessions.delete(opening);
 				}

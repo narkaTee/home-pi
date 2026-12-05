@@ -10,12 +10,18 @@ const dataDir =
 const cwd = process.env.PI_SERVER_CWD || process.cwd();
 const store = new DirectoryConfigStore(dataDir);
 await store.init();
+const runtime = new PiService(store, cwd);
 const app = await createServer({
 	store,
-	runtime: new PiService(store, cwd),
+	runtime,
+	sessions: runtime,
 	profiles: store,
 	publicDir: process.env.PI_SERVER_PUBLIC_DIR || publicDir,
-	access: { allowRequest: () => true, authorize: () => true },
+	access: {
+		allowRequest: () => true,
+		authorize: () => true,
+		authorizeWebSocket: () => true,
+	},
 });
 await app.listen({
 	host: process.env.PI_SERVER_HOST || "0.0.0.0",
