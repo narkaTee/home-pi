@@ -206,6 +206,30 @@ button:disabled {
 	border-color: var(--primary);
 	background: var(--field);
 }
+.editor-modes {
+	display: flex;
+	gap: 8px;
+	border: 0;
+	margin: 0 0 16px;
+	padding: 0;
+}
+.profile-settings-fields {
+	min-width: 0;
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	margin: 0 0 16px;
+	padding: 0 12px;
+}
+.profile-settings-fields p {
+	color: var(--secondary-text);
+	margin: 8px 0 16px;
+}
+.json-error {
+	margin: 0 0 16px;
+}
+.json-error:empty {
+	margin: 0;
+}
 .settings-status {
 	margin: 0 20px 16px;
 }

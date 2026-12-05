@@ -4,6 +4,7 @@ import {
 	render,
 	screen,
 	waitFor,
+	within,
 } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -269,7 +270,7 @@ test("route navigation guards unsaved settings", async () => {
 test("saves the complete profile settings without dropping unknown fields", async () => {
 	render(() => <App />);
 	fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
-	flush();
+	fireEvent.click(await screen.findByRole("button", { name: "JSON" }));
 	const settings = await screen.findByLabelText("Pi settings.json");
 	fireEvent.input(settings, {
 		target: {
@@ -291,6 +292,119 @@ test("saves the complete profile settings without dropping unknown fields", asyn
 		unknown: "keep",
 		retry: { enabled: false },
 	});
+});
+
+test("form and JSON edit the same draft without dropping other settings", async () => {
+	window.location.hash = "#/settings";
+	render(() => <App />);
+	expect(await screen.findByLabelText("Default provider")).toHaveValue("");
+	fireEvent.click(screen.getByRole("button", { name: "JSON" }));
+	fireEvent.input(await screen.findByLabelText("Pi settings.json"), {
+		target: {
+			value:
+				'{"defaultTools":[],"unknown":"keep","defaultThinkingLevel":"high","retry":{"enabled":true,"maxRetries":4,"futureOption":"keep"}}',
+		},
+	});
+	flush();
+	fireEvent.click(screen.getByRole("button", { name: "Form" }));
+	const thinking = await screen.findByLabelText("Default thinking level");
+	const retry = screen.getByLabelText("Retry");
+	expect(thinking).toHaveValue("high");
+	expect(retry).toHaveValue("true");
+	fireEvent.change(thinking, { target: { value: "low" } });
+	flush();
+	fireEvent.change(retry, { target: { value: "false" } });
+	flush();
+	fireEvent.input(screen.getByLabelText("Default provider"), {
+		target: { value: "custom" },
+	});
+	flush();
+	fireEvent.input(screen.getByLabelText("Default model"), {
+		target: { value: "model-id" },
+	});
+	flush();
+	fireEvent.click(screen.getByRole("button", { name: "JSON" }));
+	const settings = (await screen.findByLabelText(
+		"Pi settings.json",
+	)) as HTMLTextAreaElement;
+	const expected = {
+		defaultTools: [],
+		unknown: "keep",
+		defaultProvider: "custom",
+		defaultModel: "model-id",
+		defaultThinkingLevel: "low",
+		retry: { enabled: false, maxRetries: 4, futureOption: "keep" },
+	};
+	expect(JSON.parse(settings.value)).toEqual(expected);
+	fireEvent.click(screen.getByRole("button", { name: "Form" }));
+	const editor = within(screen.getByRole("form", { name: "Profile editor" }));
+	fireEvent.click(editor.getByRole("button", { name: "Save" }));
+	await screen.findByText("Saved. Changes apply to new sessions.");
+	const writes = calls.filter((item) => item.init?.method === "PUT");
+	expect(writes).toHaveLength(1);
+	expect(writes[0].path).toBe("api/profiles/default/settings");
+	expect(JSON.parse(String(writes[0].init?.body))).toEqual(expected);
+});
+
+test("keeps invalid JSON until it is fixed and can unset overrides without clearing siblings", async () => {
+	window.location.hash = "#/settings";
+	render(() => <App />);
+	fireEvent.click(await screen.findByRole("button", { name: "JSON" }));
+	const settings = await screen.findByLabelText("Pi settings.json");
+	fireEvent.input(settings, { target: { value: '{"retry":' } });
+	flush();
+	expect(screen.getByRole("button", { name: "Form" })).toBeDisabled();
+	const editor = within(screen.getByRole("form", { name: "Profile editor" }));
+	expect(editor.getByRole("button", { name: "Save" })).toBeDisabled();
+	expect(settings).toHaveValue('{"retry":');
+	expect(settings).toHaveAccessibleDescription(/Fix the JSON/);
+	fireEvent.input(settings, { target: { value: "[]" } });
+	flush();
+	expect(settings).toHaveAccessibleDescription(
+		/Settings must be a JSON object/,
+	);
+	fireEvent.input(settings, {
+		target: {
+			value:
+				'{"defaultModel":"local","retry":{"enabled":false,"maxRetries":2}}',
+		},
+	});
+	flush();
+	fireEvent.click(screen.getByRole("button", { name: "Form" }));
+	const retry = await screen.findByLabelText("Retry");
+	expect(retry).toHaveValue("false");
+	fireEvent.change(retry, { target: { value: "" } });
+	flush();
+	fireEvent.input(screen.getByLabelText("Default model"), {
+		target: { value: "" },
+	});
+	flush();
+	fireEvent.click(screen.getByRole("button", { name: "JSON" }));
+	const updated = (await screen.findByLabelText(
+		"Pi settings.json",
+	)) as HTMLTextAreaElement;
+	expect(JSON.parse(updated.value)).toEqual({ retry: { maxRetries: 2 } });
+});
+
+test("switching editor modes does not mark a profile dirty", async () => {
+	window.location.hash = "#/settings";
+	render(() => <App />);
+	const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+	fireEvent.click(await screen.findByRole("button", { name: "JSON" }));
+	await screen.findByLabelText("Pi settings.json");
+	fireEvent.click(screen.getByRole("button", { name: "Form" }));
+	await screen.findByLabelText("Retry");
+	fireEvent.click(screen.getByRole("button", { name: "JSON" }));
+	await screen.findByLabelText("Pi settings.json");
+	fireEvent.click(screen.getByRole("button", { name: "Test profile" }));
+	await waitFor(() =>
+		expect(screen.getByLabelText("Name")).toHaveValue("Test profile"),
+	);
+	expect(screen.getByRole("button", { name: "Form" })).toHaveAttribute(
+		"aria-pressed",
+		"true",
+	);
+	expect(confirm).not.toHaveBeenCalled();
 });
 
 test("shared settings load automatically and protect unsaved changes", async () => {
