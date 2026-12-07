@@ -3,6 +3,7 @@ import { onSettled, Show } from "solid-js";
 import { useAppContext } from "../app-context";
 import ProfileEditor from "../components/ProfileEditor";
 import ProfileList from "../components/ProfileList";
+import ProfilePackages from "../components/ProfilePackages";
 import SharedSettings, {
 	createSharedSettings,
 } from "../components/SharedSettings";
@@ -62,7 +63,12 @@ export default function Settings() {
 						onSelect={profile.select}
 					/>
 					<Show when={profile.id()} keyed>
-						{(id) => <ProfileEditor id={id} state={profile} />}
+						{(id) => (
+							<div class="profile-content">
+								<ProfileEditor id={id} state={profile} />
+								<ProfilePackages state={profile} />
+							</div>
+						)}
 					</Show>
 				</div>
 				<p

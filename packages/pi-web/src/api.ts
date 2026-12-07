@@ -6,6 +6,9 @@ export async function api<T = unknown>(
 	path: string,
 	options: RequestInit = {},
 ): Promise<T> {
+	return (await apiResult<T>(path, options)).value;
+}
+export async function apiResult<T>(path: string, options: RequestInit = {}) {
 	const response = await fetch(path, options);
 	const text = await response.text();
 	if (!response.ok) {
@@ -17,7 +20,10 @@ export async function api<T = unknown>(
 		}
 		throw new Error(message || `Request failed (${response.status})`);
 	}
-	return (text ? JSON.parse(text) : undefined) as T;
+	return {
+		value: (text ? JSON.parse(text) : undefined) as T,
+		revision: response.headers.get("ETag"),
+	};
 }
 export function jsonOptions(method: string, value: unknown): RequestInit {
 	return {

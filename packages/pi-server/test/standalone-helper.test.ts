@@ -15,7 +15,7 @@ test("standalone helper overwrites shared settings on restart", async () => {
 		await mkdir(config);
 		await writeFile(
 			join(bin, "podman"),
-			'#!/bin/sh\nif [ "$1 $2" = "container exists" ]; then exit 1; fi\nexit 0\n',
+			'#!/bin/sh\nif [ "$1 $2" = "container exists" ]; then exit 1; fi\nif [ "$1" = run ]; then printf "%s\\n" "$@" > "$RUN_ARGS"; fi\nexit 0\n',
 			{ mode: 0o755 },
 		);
 		await writeFile(join(config, "auth.json"), "{}\n");
@@ -28,9 +28,14 @@ test("standalone helper overwrites shared settings on restart", async () => {
 			PATH: `${bin}:${process.env.PATH}`,
 			HOME_PI_PI_CONFIG: config,
 			HOME_PI_STANDALONE_DATA: data,
+			BRAVE_SEARCH_API_KEY: "fixture-secret",
+			RUN_ARGS: join(root, "run-args"),
 		};
 		const script = resolve("dev/standalone/standalone");
 		execFileSync(script, ["up"], { env });
+		const runArgs = await readFile(env.RUN_ARGS, "utf8");
+		assert.match(runArgs, /--env\nBRAVE_SEARCH_API_KEY\n/);
+		assert.doesNotMatch(runArgs, /fixture-secret/);
 		const shared = join(data, "shared", "settings.json");
 		assert.deepEqual(JSON.parse(await readFile(shared, "utf8")), {
 			defaultProvider: "a",

@@ -56,9 +56,14 @@ test("Pi session history survives idle eviction and reopens by Pi ID", async (t)
 		const listed = await listSessions(resources);
 		assert.equal(listed.length, 1);
 		assert.equal(listed[0].id, id);
-		const restored = await createSession(resources, { sessionId: id });
+		const privateCwd = store.workspaceDir(profile.id);
+		const restored = await createSession(
+			{ ...resources, cwd: privateCwd },
+			{ sessionId: id },
+		);
 		try {
 			assert.equal(restored.sessionId, id);
+			assert.equal(restored.sessionManager.getCwd(), privateCwd);
 			assert.ok(
 				restored.messages.some(
 					(m) => m.role === "user" && m.content === "stored message",
@@ -67,7 +72,7 @@ test("Pi session history survives idle eviction and reopens by Pi ID", async (t)
 		} finally {
 			restored.dispose();
 		}
-		const service = new PiService(store, cwd);
+		const service = new PiService(store);
 		await service.openSession(profile.id, id);
 		t.mock.timers.tick(10 * 60 * 1000 - 1);
 		assert.equal(service.sessionSnapshot(profile.id, id).sessionId, id);

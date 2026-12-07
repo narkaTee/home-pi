@@ -236,6 +236,26 @@ button:disabled {
 .settings-status:empty {
 	display: none;
 }
+.profile-content {
+	min-width: 0;
+}
+.profile-packages {
+	border-top: 1px solid var(--border);
+	margin-top: 20px;
+}
+.profile-package {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+	border-bottom: 1px solid var(--border);
+	padding: 12px 0;
+	overflow-wrap: anywhere;
+}
+.profile-package p {
+	margin: 4px 0 0;
+}
 .shared-settings {
 	border-top: 1px solid var(--border);
 	padding: 16px 20px;

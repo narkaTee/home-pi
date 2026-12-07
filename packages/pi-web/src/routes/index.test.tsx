@@ -22,10 +22,10 @@ const profiles = [
 	{ id: "test", name: "Test profile" },
 ];
 let calls: Array<{ path: string; init?: RequestInit }>;
-function reply(value: unknown, status = 200) {
+function reply(value: unknown, status = 200, headers?: Record<string, string>) {
 	return new Response(JSON.stringify(value), {
 		status,
-		headers: { "Content-Type": "application/json" },
+		headers: { "Content-Type": "application/json", ...headers },
 	});
 }
 interface Command {
@@ -107,8 +107,24 @@ beforeEach(() => {
 			if (path === "api/files/shared-settings.json")
 				return reply({ defaultModel: "global" });
 			if (path === "api/files/models.json") return reply({ providers: {} });
+			if (path.endsWith("/packages")) return reply([]);
+			if (path.endsWith("/packages/install")) {
+				const { source } = JSON.parse(String(init?.body));
+				return reply(
+					{
+						settings: { defaultTools: [], unknown: "keep", packages: [source] },
+						packages: [
+							{ source, scope: "profile", filtered: false, installed: true },
+						],
+					},
+					200,
+					{ ETag: '"installed"' },
+				);
+			}
 			if (path.endsWith("/settings"))
-				return reply({ defaultTools: [], unknown: "keep" });
+				return reply({ defaultTools: [], unknown: "keep" }, 200, {
+					ETag: '"initial"',
+				});
 
 			return reply({ error: "missing" }, 404);
 		}),
@@ -405,6 +421,39 @@ test("switching editor modes does not mark a profile dirty", async () => {
 		"true",
 	);
 	expect(confirm).not.toHaveBeenCalled();
+});
+
+test("package install requires a clean draft and refreshes the JSON snapshot", async () => {
+	window.location.hash = "#/settings";
+	render(() => <App />);
+	vi.spyOn(window, "confirm").mockReturnValue(true);
+	const name = await screen.findByLabelText("Name");
+	const source = screen.getByLabelText("Package source");
+	const install = screen.getByRole("button", { name: "Install package" });
+	fireEvent.input(source, { target: { value: "npm:@example/package" } });
+	fireEvent.input(name, { target: { value: "Unsaved" } });
+	flush();
+	expect(install).toBeDisabled();
+	fireEvent.input(name, { target: { value: "Default" } });
+	flush();
+	fireEvent.click(install);
+	await screen.findByText("npm:@example/package");
+	const call = calls.find(({ path }) => path.endsWith("/packages/install"));
+	expect(new Headers(call?.init?.headers).get("If-Match")).toBe('"initial"');
+	fireEvent.click(screen.getByRole("button", { name: "JSON" }));
+	const json = (await screen.findByLabelText(
+		"Pi settings.json",
+	)) as HTMLTextAreaElement;
+	expect(JSON.parse(json.value).packages).toEqual(["npm:@example/package"]);
+	fireEvent.input(json, {
+		target: { value: json.value.replace('"keep"', '"edited"') },
+	});
+	flush();
+	const editor = within(screen.getByRole("form", { name: "Profile editor" }));
+	fireEvent.click(editor.getByRole("button", { name: "Save" }));
+	await screen.findByText("Saved. Changes apply to new sessions.");
+	const save = calls.find(({ init }) => init?.method === "PUT");
+	expect(new Headers(save?.init?.headers).get("If-Match")).toBe('"installed"');
 });
 
 test("shared settings load automatically and protect unsaved changes", async () => {

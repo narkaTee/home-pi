@@ -12,6 +12,7 @@ async function setup(standalone: boolean) {
 	await store.init();
 	const app = await createServer({
 		store,
+		profiles: store,
 		runtime: { prompt: async (text) => ({ text: `reply: ${text}` }) },
 		access: createAccess(standalone, async (id) => id === "admin"),
 		publicDir: resolve("packages/pi-web/dist/client"),
@@ -84,10 +85,14 @@ test("local editor denies requests from a different origin", async () =>
 
 test("authorized local clients can save and read an allowed configuration file", async () =>
 	withLocalServer(async (app) => {
+		const snapshot = await app.inject({
+			url: "/api/files/settings.json",
+			headers: local,
+		});
 		const saved = await app.inject({
 			method: "PUT",
 			url: "/api/files/settings.json",
-			headers: local,
+			headers: { ...local, "if-match": snapshot.headers.etag },
 			payload: { defaultModel: "example" },
 		});
 		assert.equal(saved.statusCode, 200);

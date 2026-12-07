@@ -10,7 +10,7 @@ podman run --rm -p 127.0.0.1:8099:8099 -v "$PWD/pi-data:/data:Z" pi-server
 
 Open http://127.0.0.1:8099/. The standalone server uses an allow-all access policy. Do not expose it to untrusted clients.
 
-`PI_SERVER_DATA_DIR` selects the data directory (default `/data`; `PI_AGENT_DIR` is accepted as a fallback). `PI_SERVER_CWD` selects the Pi working directory (default: process working directory). The data directory contains:
+`PI_SERVER_DATA_DIR` selects the data directory (default `/data`; `PI_AGENT_DIR` is accepted as a fallback). Each profile runs Pi from its own persistent `profiles/<id>/workspace/`; set `PI_SERVER_CWD` to explicitly use a single shared workspace for all profiles. The data directory contains:
 
 - `shared/auth.json` and `shared/models.json` for shared credentials and models.
 - `shared/settings.json` for shared `defaultProvider` and `defaultModel`.
@@ -21,6 +21,8 @@ For each model default, Pi uses the first configured value from project settings
 
 The default profile has ID `default`. New profiles start with `defaultTools: []` and no profile extensions. The working directory is trusted, so Pi also loads project configuration and applicable context files. These may enable additional capabilities. Extensions execute with the server's privileges. Changes apply to new sessions.
 
-`/api/profiles` supports profile creation and listing; `/api/profiles/:id` supports reading, renaming and deletion. `/api/profiles/:id/settings` reads or replaces native settings. The existing `/api/files` editor accesses shared credentials and models, shared model defaults as `shared-settings.json`, and the default profile's settings. The web interface provides profile management and a native settings editor. Conversation endpoints are being replaced by the session WebSocket API.
+Install and manage native Pi packages in **Settings → Packages**. Declarations and filters live in profile `settings.json` or workspace `.pi/settings.json`. Install and remove select one scope. Native Pi updates check both scopes for matching packages and respect pins. The panel accepts server-local paths only if `PI_PACKAGE_LOCAL_ROOT` is configured and the resolved path is inside that directory. For `npm:@narkatee/pi-web-tools`, pass `BRAVE_SEARCH_API_KEY` through the process environment to use Brave Search. That key is server-wide and is accessible to trusted extension code.
+
+`/api/profiles` supports profile creation and listing; `/api/profiles/:id` supports reading, renaming and deletion. `/api/profiles/:id/settings` reads or replaces native settings. The existing `/api/files` editor accesses shared credentials and models, shared model defaults as `shared-settings.json`, and the default profile's settings. For settings writes, read the settings first and send the returned `ETag` as `If-Match`, including when writing the default profile via `/api/files/settings.json`. The package API lists profile packages at `GET /api/profiles/:id/packages`. `POST /api/profiles/:id/packages/install` (or `update` or `remove`) accepts `{ "source": "...", "scope": "profile" }` and uses the settings `ETag` as `If-Match`. `scope` defaults to `profile`; use `workspace` for scoped installs and removals. Updates follow Pi’s native matching across both scopes. On HTTP `412`, reload settings before retrying. Conversation endpoints are being replaced by the session WebSocket API.
 
 Previous top-level configuration files are not migrated automatically. Move credentials and models into `shared/`, and transfer settings and prompts to the default profile.

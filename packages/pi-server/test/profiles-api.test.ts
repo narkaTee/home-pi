@@ -27,10 +27,8 @@ test("profile API manages identities and native settings", async () => {
 		});
 		assert.equal(created.statusCode, 201);
 		const { id } = created.json();
-		assert.deepEqual(
-			(await app.inject({ url: `/api/profiles/${id}/settings` })).json(),
-			{ defaultTools: [] },
-		);
+		const snapshot = await app.inject({ url: `/api/profiles/${id}/settings` });
+		assert.deepEqual(snapshot.json(), { defaultTools: [] });
 		const settings = {
 			defaultTools: [],
 			retry: { enabled: false },
@@ -41,6 +39,7 @@ test("profile API manages identities and native settings", async () => {
 				await app.inject({
 					method: "PUT",
 					url: `/api/profiles/${id}/settings`,
+					headers: { "if-match": snapshot.headers.etag },
 					payload: settings,
 				})
 			).statusCode,

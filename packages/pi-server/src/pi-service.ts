@@ -1,16 +1,21 @@
 import { existsSync } from "node:fs";
-import { unlink } from "node:fs/promises";
+import { mkdir, unlink } from "node:fs/promises";
 import {
 	createSession,
 	findSessionPath,
 	listSessions,
+	type PackageAction,
+	type PackageScope,
 	type PiSession,
+	profilePackageManager,
 } from "@home-pi/pi-runtime";
 import type { DirectoryConfigStore } from "./config-store.js";
 
 export interface PromptRuntime {
 	prompt(text: string, profileId?: string): Promise<unknown>;
 	deleteProfile?(id: string): Promise<void>;
+	listPackages?: PiService["listPackages"];
+	changePackage?: PiService["changePackage"];
 	conversation?(
 		text: string,
 		id?: string,
@@ -53,13 +58,15 @@ export class PiService implements PromptRuntime {
 		return () => this.listeners.delete(listener);
 	}
 	private readonly activeProfiles = new Map<string, number>();
+	private readonly changingPackages = new Set<string>();
 	private readonly deletingProfiles = new Set<string>();
 	private readonly openingSessions = new Set<string>();
 	private readonly deletingSessions = new Set<string>();
 	constructor(
 		private readonly store: DirectoryConfigStore,
-		private readonly cwd: string,
+		private readonly sharedCwd?: string,
 		private readonly sessionFactory: typeof createSession = createSession,
+		private readonly localPackageRoot?: string,
 	) {}
 	private unload(key: string, entry: LoadedSession) {
 		clearTimeout(entry.idleTimer);
@@ -92,7 +99,12 @@ export class PiService implements PromptRuntime {
 		entry.idleTimer.unref();
 	}
 	private beginProfile(id: string) {
-		if (this.deletingProfiles.has(id)) throw new Error("PROFILE_BUSY");
+		if (
+			this.deletingProfiles.has(id) ||
+			this.changingPackages.has(id) ||
+			(this.sharedCwd && this.changingPackages.size)
+		)
+			throw new Error("PROFILE_BUSY");
 		this.activeProfiles.set(id, (this.activeProfiles.get(id) ?? 0) + 1);
 	}
 	private endProfile(id: string) {
@@ -100,9 +112,62 @@ export class PiService implements PromptRuntime {
 		if (count) this.activeProfiles.set(id, count);
 		else this.activeProfiles.delete(id);
 	}
+	private async workspace(id: string) {
+		if (this.sharedCwd) return this.sharedCwd;
+		const cwd = this.store.workspaceDir(id);
+		await mkdir(cwd, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
+			if (error.code !== "EEXIST") throw error;
+		});
+		return cwd;
+	}
+	private async packageManager(id: string) {
+		return profilePackageManager(
+			await this.workspace(id),
+			this.store.profileDir(id),
+			this.localPackageRoot,
+		);
+	}
+	async listPackages(id: string) {
+		await this.store.getProfile(id);
+		return (await this.packageManager(id)).list();
+	}
+	async changePackage(
+		id: string,
+		action: PackageAction,
+		source: string,
+		revision: string | undefined,
+		scope: PackageScope = "profile",
+	) {
+		if (
+			this.deletingProfiles.has(id) ||
+			this.activeProfiles.has(id) ||
+			this.changingPackages.has(id) ||
+			(this.sharedCwd &&
+				(this.activeProfiles.size || this.changingPackages.size))
+		)
+			throw new Error("PROFILE_BUSY");
+		this.changingPackages.add(id);
+		try {
+			return await this.store.withProfileSettings(id, async () => {
+				await this.store.checkRevision(id, revision);
+				const manager = await this.packageManager(id);
+				await manager.change(action, source, scope);
+				return {
+					settings: await this.store.readProfileSettings(id),
+					packages: manager.list(),
+				};
+			});
+		} finally {
+			this.changingPackages.delete(id);
+		}
+	}
 	async deleteProfile(id: string) {
 		if (id === "default") throw new Error("Cannot delete default profile");
-		if (this.deletingProfiles.has(id) || this.activeProfiles.has(id))
+		if (
+			this.deletingProfiles.has(id) ||
+			this.activeProfiles.has(id) ||
+			this.changingPackages.has(id)
+		)
 			throw new Error("PROFILE_BUSY");
 		this.deletingProfiles.add(id);
 		try {
@@ -110,7 +175,9 @@ export class PiService implements PromptRuntime {
 			for (const [sessionId, entry] of this.sessions) {
 				if (entry.profileId === id) this.unload(sessionId, entry);
 			}
-			await this.store.deleteProfile(id);
+			await this.store.withProfileSettings(id, () =>
+				this.store.deleteProfile(id),
+			);
 			this.emit({ type: "profile_deleted", profileId: id });
 		} finally {
 			this.deletingProfiles.delete(id);
@@ -125,7 +192,7 @@ export class PiService implements PromptRuntime {
 			{
 				profileDir: this.store.profileDir(id),
 				sharedDir: this.store.sharedDir,
-				cwd: this.cwd,
+				cwd: await this.workspace(id),
 			},
 			options,
 		);
@@ -153,7 +220,6 @@ export class PiService implements PromptRuntime {
 		await this.store.getProfile(profileId);
 		const persisted = await listSessions({
 			profileDir: this.store.profileDir(profileId),
-			cwd: this.cwd,
 		});
 		const result = new Map(
 			persisted.map((item) => [
@@ -284,8 +350,11 @@ export class PiService implements PromptRuntime {
 				throw new Error("SESSION_LOST");
 			if (entry?.busy) throw new Error("SESSION_BUSY");
 			await this.store.getProfile(profileId);
-			const path = findSessionPath(
-				{ profileDir: this.store.profileDir(profileId), cwd: this.cwd },
+			const path = await findSessionPath(
+				{
+					profileDir: this.store.profileDir(profileId),
+					cwd: await this.workspace(profileId),
+				},
 				sessionId,
 			);
 			if (!entry && !path) throw new Error("SESSION_LOST");

@@ -1,8 +1,23 @@
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
-import { api, jsonObject, jsonOptions, message, type Profile } from "./api";
+import {
+	api,
+	apiResult,
+	jsonObject,
+	jsonOptions,
+	message,
+	type Profile,
+} from "./api";
 import { useAppContext } from "./app-context";
 
 type Settings = Record<string, unknown>;
+export type PackageAction = "install" | "update" | "remove";
+export type PackageScope = "profile" | "workspace";
+export type ProfilePackage = {
+	source: string;
+	filtered: boolean;
+	installed: boolean;
+	scope: PackageScope;
+};
 const profilePath = (id: string) => `api/profiles/${encodeURIComponent(id)}`;
 const formatSettings = (settings: Settings) =>
 	`${JSON.stringify(settings, null, 2)}\n`;
@@ -15,6 +30,10 @@ export function createProfileEditor() {
 	const [text, setText] = createSignal("");
 	const [savedName, setSavedName] = createSignal("");
 	const [savedText, setSavedText] = createSignal("");
+	const [revision, setRevision] = createSignal<string | null>(null);
+	const [packages, setPackages] = createSignal<ProfilePackage[]>([]);
+	const [packageStatus, setPackageStatus] = createSignal("");
+	const [packageError, setPackageError] = createSignal(false);
 	const [status, setStatus] = createSignal("");
 	const [error, setError] = createSignal(false);
 	const [busy, setBusy] = createSignal(false);
@@ -32,6 +51,32 @@ export function createProfileEditor() {
 		setStatus(message(error));
 		setError(true);
 	}
+	function setSnapshot(settings: Settings, etag: string | null) {
+		const content = formatSettings(settings);
+		setText(content);
+		setSavedText(content);
+		setRevision(etag);
+	}
+	function revisionOptions(method: string, body: unknown) {
+		const options = jsonOptions(method, body);
+		const headers = new Headers(options.headers);
+		const etag = revision();
+		if (etag) headers.set("If-Match", etag);
+		return { ...options, headers };
+	}
+	async function loadPackages(profileId: string) {
+		setPackageStatus("");
+		setPackageError(false);
+		try {
+			setPackages(
+				await api<ProfilePackage[]>(`${profilePath(profileId)}/packages`),
+			);
+		} catch (error) {
+			setPackages([]);
+			setPackageStatus(message(error));
+			setPackageError(true);
+		}
+	}
 	async function select(nextId: string, list: Profile[], force = false) {
 		if (!force && (busy() || nextId === id())) return;
 		if (!force && dirty() && !window.confirm("Discard unsaved changes?"))
@@ -42,12 +87,13 @@ export function createProfileEditor() {
 		try {
 			const profile = list.find((item) => item.id === nextId);
 			if (!profile) throw new Error("Profile not found");
-			const settings = await api<Settings>(`${profilePath(nextId)}/settings`);
-			const content = formatSettings(settings);
+			const result = await apiResult<Settings>(
+				`${profilePath(nextId)}/settings`,
+			);
+			await loadPackages(nextId);
 			setName(profile.name);
 			setSavedName(profile.name);
-			setText(content);
-			setSavedText(content);
+			setSnapshot(result.value, result.revision);
 			setId(nextId);
 			setStatus("");
 		} catch (error) {
@@ -101,11 +147,13 @@ export function createProfileEditor() {
 		setError(false);
 		try {
 			if (currentText !== savedText()) {
-				await api(
+				const result = await apiResult(
 					`${profilePath(currentId)}/settings`,
-					jsonOptions("PUT", settings),
+					revisionOptions("PUT", settings),
 				);
+				setRevision(result.revision);
 				setSavedText(currentText);
+				await loadPackages(currentId);
 			}
 			if (currentName !== savedName()) {
 				const updated = await api<Profile>(
@@ -121,6 +169,55 @@ export function createProfileEditor() {
 			setStatus("Saved. Changes apply to new sessions.");
 		} catch (error) {
 			reportError(error);
+		} finally {
+			setBusy(false);
+		}
+	}
+	async function reload() {
+		const currentId = id();
+		if (!currentId || busy()) return;
+		if (dirty() && !window.confirm("Discard unsaved changes?")) return;
+		try {
+			setBusy(true);
+			await select(currentId, await refreshProfiles(), true);
+		} catch (error) {
+			reportError(error);
+		} finally {
+			setBusy(false);
+		}
+	}
+	async function changePackage(
+		action: PackageAction,
+		source: string,
+		scope?: PackageScope,
+	) {
+		const currentId = id();
+		if (!currentId || dirty() || busy() || !source.trim()) return false;
+		setBusy(true);
+		setPackageError(false);
+		setPackageStatus(
+			{ install: "Installing…", update: "Updating…", remove: "Removing…" }[
+				action
+			],
+		);
+		try {
+			const result = await apiResult<{
+				settings: Settings;
+				packages: ProfilePackage[];
+			}>(
+				`${profilePath(currentId)}/packages/${action}`,
+				revisionOptions("POST", { source, scope }),
+			);
+			setSnapshot(result.value.settings, result.revision);
+			setPackages(result.value.packages);
+			setPackageStatus(
+				"Done. Start a fresh session to use the updated packages.",
+			);
+			return true;
+		} catch (error) {
+			setPackageError(true);
+			setPackageStatus(message(error));
+			return false;
 		} finally {
 			setBusy(false);
 		}
@@ -157,6 +254,11 @@ export function createProfileEditor() {
 		error,
 		busy,
 		dirty,
+		packages,
+		packageStatus,
+		packageError,
+		changePackage,
+		reload,
 		select: (nextId: string) => select(nextId, profiles()),
 		create,
 		save,

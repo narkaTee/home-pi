@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
 	mkdir,
 	readdir,
@@ -16,7 +16,39 @@ export interface ProfileMetadata {
 	name: string;
 }
 
+export class SettingsConflict extends Error {}
+
+export function settingsRevision(settings: unknown) {
+	return `"${createHash("sha256").update(JSON.stringify(settings)).digest("hex")}"`;
+}
+
 export class DirectoryConfigStore implements ConfigStore {
+	private readonly settingsWrites = new Map<string, Promise<void>>();
+	async withProfileSettings<T>(
+		id: string,
+		operation: () => Promise<T>,
+	): Promise<T> {
+		const previous = this.settingsWrites.get(id) ?? Promise.resolve();
+		const result = previous.then(operation);
+		const done = result.then(
+			() => {},
+			() => {},
+		);
+		this.settingsWrites.set(id, done);
+		try {
+			return await result;
+		} finally {
+			if (this.settingsWrites.get(id) === done) this.settingsWrites.delete(id);
+		}
+	}
+	async checkRevision(id: string, revision: string | undefined) {
+		const settings = await this.readProfileSettings(id);
+		if (settingsRevision(settings) !== revision)
+			throw new SettingsConflict(
+				"Profile settings changed. Reload before saving or managing packages.",
+			);
+		return settings;
+	}
 	constructor(readonly dir: string) {}
 	get sharedDir() {
 		return join(this.dir, "shared");
@@ -26,6 +58,9 @@ export class DirectoryConfigStore implements ConfigStore {
 			throw new Error("Invalid profile ID");
 		return join(this.dir, "profiles", id);
 	}
+	workspaceDir(id: string) {
+		return join(this.profileDir(id), "workspace");
+	}
 	async init() {
 		await mkdir(this.sharedDir, { recursive: true, mode: 0o700 });
 		await mkdir(join(this.dir, "profiles"), { recursive: true, mode: 0o700 });
@@ -34,6 +69,7 @@ export class DirectoryConfigStore implements ConfigStore {
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
 		}
+		await mkdir(this.workspaceDir("default"), { recursive: true, mode: 0o700 });
 	}
 	async createProfile(
 		name: string,
@@ -44,6 +80,7 @@ export class DirectoryConfigStore implements ConfigStore {
 		const dir = this.profileDir(id);
 		await mkdir(dir, { mode: 0o700 });
 		try {
+			await mkdir(this.workspaceDir(id), { mode: 0o700 });
 			const profile = { id, name: name.trim() };
 			await writeFile(
 				join(dir, "profile.json"),

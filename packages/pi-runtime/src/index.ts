@@ -8,6 +8,13 @@ import {
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 
+export {
+	type PackageAction,
+	PackageRequestError,
+	type PackageScope,
+	profilePackageManager,
+} from "./profile-packages.js";
+
 export interface RuntimeResources {
 	profileDir: string;
 	sharedDir: string;
@@ -51,20 +58,23 @@ async function sharedModelDefaults(sharedDir: string) {
 
 /** Lists Pi sessions stored under a profile without loading their runtimes. */
 export async function listSessions(
-	resources: Pick<RuntimeResources, "profileDir" | "cwd">,
+	resources: Pick<RuntimeResources, "profileDir">,
 ) {
 	const sessionDir = join(resources.profileDir, "sessions");
-	return SessionManager.list(resources.cwd, sessionDir);
+	// The profile directory already scopes history. Keep sessions visible
+	// after moving from the old shared cwd to a private workspace.
+	return SessionManager.listAll(sessionDir);
 }
 
-export function findSessionPath(
+export async function findSessionPath(
 	resources: Pick<RuntimeResources, "profileDir" | "cwd">,
 	sessionId: string,
 ) {
-	return SessionManager.findById(
-		resources.cwd,
-		sessionId,
-		join(resources.profileDir, "sessions"),
+	const sessionDir = join(resources.profileDir, "sessions");
+	return (
+		SessionManager.findById(resources.cwd, sessionId, sessionDir) ??
+		(await listSessions(resources)).find((session) => session.id === sessionId)
+			?.path
 	);
 }
 
@@ -110,7 +120,7 @@ export async function createSession(
 	await mkdir(sessionDir, { recursive: true, mode: 0o700 });
 	let sessionManager: SessionManager;
 	if (options.sessionId) {
-		const path = SessionManager.findById(cwd, options.sessionId, sessionDir);
+		const path = await findSessionPath(resources, options.sessionId);
 		if (!path) throw new Error("SESSION_LOST");
 		sessionManager = SessionManager.open(path, sessionDir, cwd);
 	} else sessionManager = SessionManager.create(cwd, sessionDir);

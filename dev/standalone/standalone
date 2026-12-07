@@ -44,8 +44,12 @@ case "${1:-}" in
     if "$ENGINE" container exists "$NAME"; then
       "$ENGINE" rm -f "$NAME" >/dev/null
     fi
+    env_args=()
+    if [[ -n "${BRAVE_SEARCH_API_KEY:-}" ]]; then
+      env_args+=(--env BRAVE_SEARCH_API_KEY)
+    fi
     "$ENGINE" run -d --name "$NAME" -p "127.0.0.1:$PORT:8099" \
-      -v "$DATA_DIR:/data:Z" "$IMAGE" >/dev/null
+      "${env_args[@]}" -v "$DATA_DIR:/data:Z" "$IMAGE" >/dev/null
     printf 'Standalone server: http://127.0.0.1:%s/\nData: %s\n' "$PORT" "$DATA_DIR"
     ;;
   stop)
