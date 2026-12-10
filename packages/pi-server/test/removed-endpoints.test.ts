@@ -6,7 +6,6 @@ import { createServer } from "../src/index.js";
 test("legacy prompt and conversation endpoints are unavailable", async () => {
 	const app = await createServer({
 		store: { read: async () => "{}", save: async () => {} },
-		runtime: { prompt: async () => ({}) },
 		publicDir,
 		access: { allowRequest: () => true, authorize: () => true },
 	});

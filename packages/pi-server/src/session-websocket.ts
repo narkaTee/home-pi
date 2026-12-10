@@ -1,10 +1,10 @@
 import websocket from "@fastify/websocket";
 import type { FastifyInstance } from "fastify";
 import type { AccessPolicy, Operation } from "./index.js";
-import type { PiService, SessionEvent } from "./pi-service.js";
+import type { SessionEvent, SessionService } from "./session-service.js";
 
-export type SessionService = Pick<
-	PiService,
+export type SessionSocketService = Pick<
+	SessionService,
 	| "subscribe"
 	| "listSessions"
 	| "openSession"
@@ -33,11 +33,12 @@ const errors = new Set([
 	"SESSION_BUSY",
 	"SESSION_LOST",
 	"SESSION_LIMIT",
+	"SERVER_SHUTDOWN",
 ]);
 
 export async function registerSessionSocket(
 	app: FastifyInstance,
-	service: SessionService,
+	service: SessionSocketService,
 	access: AccessPolicy,
 ) {
 	await app.register(websocket, { options: { maxPayload: 1024 * 1024 } });

@@ -1,8 +1,9 @@
 import { readFile } from "node:fs/promises";
 import {
+	closeOnSignals,
+	createPiServices,
 	createServer,
 	DirectoryConfigStore,
-	PiService,
 } from "@home-pi/pi-server";
 import { publicDir } from "@home-pi/pi-web";
 import { createAccess } from "./access.js";
@@ -28,17 +29,13 @@ const store = new DirectoryConfigStore(
 
 await store.init();
 
-const runtime = new PiService(
-	store,
-	process.env.HOME_PI_CWD || undefined,
-	undefined,
-	process.env.PI_PACKAGE_LOCAL_ROOT,
-);
+const services = createPiServices(store, {
+	sharedCwd: process.env.HOME_PI_CWD || undefined,
+	localPackageRoot: process.env.PI_PACKAGE_LOCAL_ROOT,
+});
 const app = await createServer({
 	store,
-	runtime,
-	sessions: runtime,
-	profiles: store,
+	...services,
 	publicDir,
 	access: createAccess(
 		standalone,
@@ -49,6 +46,7 @@ const app = await createServer({
 	),
 });
 
+closeOnSignals(app);
 await app.listen({
 	port: Number(process.env.PORT || 8099),
 	host: standalone ? "127.0.0.1" : "0.0.0.0",

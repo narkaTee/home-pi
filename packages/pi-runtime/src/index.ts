@@ -136,7 +136,19 @@ export async function createSession(
 		await session.bindExtensions({});
 		return session;
 	} catch (error) {
-		session.dispose();
+		await disposeSession(session).catch(() => {});
 		throw error;
+	}
+}
+
+/** Let extensions release external resources before invalidating their context. */
+export async function disposeSession(session: PiSession) {
+	try {
+		const runner = session.extensionRunner;
+		if (runner?.hasHandlers("session_shutdown")) {
+			await runner.emit({ type: "session_shutdown", reason: "quit" });
+		}
+	} finally {
+		session.dispose();
 	}
 }

@@ -12,7 +12,6 @@ test("editor requires verified administrator and fails closed", async () => {
 	await store.init();
 	const app = await createServer({
 		store,
-		runtime: { prompt: async () => ({}) },
 		publicDir: resolve("packages/pi-web/dist/client"),
 		access: createAccess(false, async (id) => {
 			if (id === "error") throw Error("offline");

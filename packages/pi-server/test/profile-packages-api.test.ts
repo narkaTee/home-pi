@@ -11,7 +11,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { createSession } from "@home-pi/pi-runtime";
-import { createServer, DirectoryConfigStore, PiService } from "../src/index.js";
+import {
+	createPiServices,
+	createServer,
+	DirectoryConfigStore,
+} from "../src/index.js";
 
 test("manages native packages per profile and rejects stale settings writes", async (t) => {
 	const dir = await mkdtemp(join(tmpdir(), "profile-package-"));
@@ -37,11 +41,10 @@ test("manages native packages per profile and rejects stale settings writes", as
 	}`,
 	);
 	await symlink(dir, join(root, "outside"));
-	const runtime = new PiService(store, undefined, undefined, root);
+	const services = createPiServices(store, { localPackageRoot: root });
 	const app = await createServer({
 		store,
-		profiles: store,
-		runtime,
+		...services,
 		publicDir: resolve("packages/pi-web/dist/client"),
 		access: {
 			allowRequest: () => true,
@@ -205,15 +208,21 @@ test("manages native packages per profile and rejects stale settings writes", as
 	const other = await app.inject("/api/profiles/other/settings");
 	const gate = Promise.withResolvers<void>();
 	const held = store.withProfileSettings("other", () => gate.promise);
-	const pending = runtime.changePackage(
+	const pending = services.packages.changePackage(
 		"other",
 		"install",
 		fixture,
 		other.headers.etag,
 	);
 	try {
-		await assert.rejects(runtime.createSession("other"), /PROFILE_BUSY/);
-		await assert.rejects(runtime.deleteProfile("other"), /PROFILE_BUSY/);
+		await assert.rejects(
+			services.sessions.createSession("other"),
+			/PROFILE_BUSY/,
+		);
+		await assert.rejects(
+			services.profiles.deleteProfile("other"),
+			/PROFILE_BUSY/,
+		);
 	} finally {
 		gate.resolve();
 		await Promise.all([held, pending]);

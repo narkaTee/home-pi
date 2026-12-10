@@ -1,19 +1,19 @@
 import { resolve } from "node:path";
 import staticFiles from "@fastify/static";
 import { PackageRequestError } from "@home-pi/pi-runtime";
-import {
-	type DirectoryConfigStore,
-	SettingsConflict,
-	settingsRevision,
-} from "./config-store.js";
-import type { PromptRuntime } from "./pi-service.js";
+import { SettingsConflict, settingsRevision } from "./config-store.js";
+import type { PackageService } from "./package-service.js";
+import { ProfileBusyError } from "./profile-activity.js";
+import type { ProfileService } from "./profile-service.js";
+import type { SessionService } from "./session-service.js";
 import {
 	registerSessionSocket,
-	type SessionService,
+	type SessionSocketService,
 } from "./session-websocket.js";
 
 export { DirectoryConfigStore } from "./config-store.js";
-export { PiService } from "./pi-service.js";
+export { createPiServices } from "./services.js";
+export { closeOnSignals } from "./shutdown.js";
 
 import Fastify from "fastify";
 
@@ -23,7 +23,6 @@ export interface ConfigStore {
 }
 
 export type Operation =
-	| "conversation"
 	| "session:list"
 	| "session:observe"
 	| "session:create"
@@ -48,11 +47,20 @@ export interface AccessPolicy {
 
 export async function createServer(options: {
 	store: ConfigStore;
-	runtime: PromptRuntime;
 	publicDir: string;
 	access: AccessPolicy;
-	profiles?: DirectoryConfigStore;
-	sessions?: SessionService;
+	profiles?: Pick<
+		ProfileService,
+		| "listProfiles"
+		| "getProfile"
+		| "createProfile"
+		| "updateProfile"
+		| "deleteProfile"
+		| "readProfileSettings"
+		| "saveProfileSettings"
+	>;
+	packages?: Pick<PackageService, "listPackages" | "changePackage">;
+	sessions?: SessionSocketService & Pick<SessionService, "close">;
 }) {
 	const app = Fastify({ bodyLimit: 1024 * 1024, logger: false });
 
@@ -65,8 +73,13 @@ export async function createServer(options: {
 			return reply.code(403).send({ error: "Forbidden" });
 	});
 
-	if (options.sessions)
-		await registerSessionSocket(app, options.sessions, options.access);
+	if (options.sessions) {
+		const sessions = options.sessions;
+		await registerSessionSocket(app, sessions, options.access);
+		app.addHook("onClose", async () => {
+			await sessions.close();
+		});
+	}
 	const authorized = options.access.authorize;
 
 	if (options.profiles) {
@@ -117,14 +130,12 @@ export async function createServer(options: {
 				)
 					return reply.code(400).send({ error: "Expected a JSON object" });
 				try {
-					const { id } = req.params;
-					await profiles.withProfileSettings(id, async () => {
-						await profiles.checkRevision(id, req.headers["if-match"]);
-						await profiles.saveProfileSettings(id, req.body);
-					});
-					return reply
-						.header("ETag", settingsRevision(req.body))
-						.send({ saved: true });
+					const revision = await profiles.saveProfileSettings(
+						req.params.id,
+						req.body,
+						req.headers["if-match"],
+					);
+					return reply.header("ETag", revision).send({ saved: true });
 				} catch (error) {
 					if (error instanceof SettingsConflict)
 						return reply.code(412).send({ error: error.message });
@@ -145,12 +156,12 @@ export async function createServer(options: {
 				} catch {
 					return reply.code(404).send({ error: "Profile not found" });
 				}
-				if (!options.runtime.listPackages)
+				if (!options.packages)
 					return reply
 						.code(503)
 						.send({ error: "Package management unavailable" });
 				try {
-					return await options.runtime.listPackages(id);
+					return await options.packages.listPackages(id);
 				} catch (error) {
 					return reply.code(400).send({
 						error:
@@ -184,12 +195,12 @@ export async function createServer(options: {
 			} catch {
 				return reply.code(404).send({ error: "Profile not found" });
 			}
-			if (!options.runtime.changePackage)
+			if (!options.packages)
 				return reply
 					.code(503)
 					.send({ error: "Package management unavailable" });
 			try {
-				const result = await options.runtime.changePackage(
+				const result = await options.packages.changePackage(
 					id,
 					action,
 					source,
@@ -204,7 +215,7 @@ export async function createServer(options: {
 					return reply.code(412).send({ error: error.message });
 				if (error instanceof PackageRequestError)
 					return reply.code(400).send({ error: error.message });
-				if (error instanceof Error && error.message === "PROFILE_BUSY")
+				if (error instanceof ProfileBusyError)
 					return reply.code(409).send({
 						error:
 							"The profile is busy. Wait for its current operation or turn to finish.",
@@ -250,15 +261,11 @@ export async function createServer(options: {
 					return reply
 						.code(400)
 						.send({ error: "Cannot delete default profile" });
-				if (!options.runtime.deleteProfile)
-					return reply
-						.code(503)
-						.send({ error: "Profile deletion unavailable" });
 				try {
-					await options.runtime.deleteProfile(req.params.id);
+					await profiles.deleteProfile(req.params.id);
 					return reply.code(204).send();
 				} catch (error) {
-					if (error instanceof Error && error.message === "PROFILE_BUSY")
+					if (error instanceof ProfileBusyError)
 						return reply
 							.code(409)
 							.send({ error: "Profile has an active session" });
@@ -306,13 +313,12 @@ export async function createServer(options: {
 			try {
 				const profiles = options.profiles;
 				if (req.params.name === "settings.json" && profiles) {
-					await profiles.withProfileSettings("default", async () => {
-						await profiles.checkRevision("default", req.headers["if-match"]);
-						await profiles.saveProfileSettings("default", req.body);
-					});
-					return reply
-						.header("ETag", settingsRevision(req.body))
-						.send({ saved: true });
+					const revision = await profiles.saveProfileSettings(
+						"default",
+						req.body,
+						req.headers["if-match"],
+					);
+					return reply.header("ETag", revision).send({ saved: true });
 				}
 				await options.store.save(req.params.name, req.body);
 				return { saved: true };

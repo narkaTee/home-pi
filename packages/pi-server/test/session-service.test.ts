@@ -3,9 +3,67 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { PiSession } from "@home-pi/pi-runtime";
+import type { PiSession, RuntimeResources } from "@home-pi/pi-runtime";
 import { DirectoryConfigStore } from "../src/config-store.js";
-import { PiService } from "../src/pi-service.js";
+import { ProfileActivity } from "../src/profile-activity.js";
+import { createProfileResources } from "../src/profile-resources.js";
+import { SessionService } from "../src/session-service.js";
+
+function sessionService(
+	store: DirectoryConfigStore,
+	factory: () => Promise<PiSession>,
+) {
+	return new SessionService(
+		createProfileResources(store),
+		new ProfileActivity(),
+		factory,
+	);
+}
+
+test("loaded sessions are scoped to a profile even when Pi IDs match", async () => {
+	const loaded: string[] = [];
+	const resources = (id: string): RuntimeResources => ({
+		profileDir: `/profiles/${id}`,
+		cwd: `/profiles/${id}/workspace`,
+		sharedDir: "/shared",
+	});
+	const service = new SessionService(
+		{
+			directory: async (id) => resources(id).profileDir,
+			resolve: async (id) => resources(id),
+		},
+		new ProfileActivity(),
+		async (profile) => {
+			loaded.push(profile.cwd);
+			return {
+				sessionId: "same-id",
+				subscribe: () => () => {},
+				dispose: () => {},
+				sessionManager: { getBranch: () => [] },
+			} as unknown as PiSession;
+		},
+	);
+	try {
+		await service.createSession("kitchen");
+		await service.createSession("garage");
+		await service.openSession("kitchen", "same-id");
+		assert.deepEqual(loaded, [
+			"/profiles/kitchen/workspace",
+			"/profiles/garage/workspace",
+		]);
+		await service.closeProfileSessions("kitchen");
+		assert.throws(
+			() => service.sessionSnapshot("kitchen", "same-id"),
+			/SESSION_LOST/,
+		);
+		assert.equal(
+			service.sessionSnapshot("garage", "same-id").profileId,
+			"garage",
+		);
+	} finally {
+		await service.close();
+	}
+});
 
 test("session deletion blocks concurrent opens and repeated deletes", async () => {
 	const root = await mkdtemp(join(tmpdir(), "session-delete-"));
@@ -19,9 +77,8 @@ test("session deletion blocks concurrent opens and repeated deletes", async () =
 	const started = new Promise<void>((resolve) => {
 		entered = resolve;
 	});
-	const service = new PiService(
+	const service = sessionService(
 		store,
-		root,
 		async () =>
 			({
 				sessionId: "same-id",
@@ -67,12 +124,24 @@ test("idle eviction resets on open and waits until a running turn settles", asyn
 		finish = resolve;
 	});
 	let disposed = 0;
-	const service = new PiService(
+	const shutdownStarted = Promise.withResolvers<void>();
+	const shutdownRelease = Promise.withResolvers<void>();
+	const service = sessionService(
 		store,
-		root,
 		async () =>
 			({
 				sessionId: "idle-id",
+				extensionRunner: {
+					hasHandlers: (name: string) => name === "session_shutdown",
+					async emit(event: unknown) {
+						assert.deepEqual(event, {
+							type: "session_shutdown",
+							reason: "quit",
+						});
+						shutdownStarted.resolve();
+						await shutdownRelease.promise;
+					},
+				},
 				messages: [],
 				subscribe: () => () => {},
 				prompt: () => turn,
@@ -97,12 +166,97 @@ test("idle eviction resets on open and waits until a running turn settles", asyn
 		t.mock.timers.tick(idle - 1);
 		assert.equal(disposed, 0);
 		t.mock.timers.tick(1);
+		await shutdownStarted.promise;
+		assert.equal(disposed, 0);
+		const closed = service.close();
+		shutdownRelease.resolve();
+		await closed;
 		assert.equal(disposed, 1);
 		assert.equal(events.at(-1), "session_deleted");
 		assert.deepEqual(await service.listSessions("default"), []);
 	} finally {
 		finish();
+		shutdownRelease.resolve();
+		await service.close();
 		await rm(root, { recursive: true, force: true });
+	}
+});
+
+test("server close aborts turns and drains runtimes already starting", {
+	timeout: 5000,
+}, async () => {
+	const factoryStarted = Promise.withResolvers<void>();
+	const factoryRelease = Promise.withResolvers<void>();
+	const abortStarted = Promise.withResolvers<void>();
+	const turn = Promise.withResolvers<void>();
+	const lateShutdown = Promise.withResolvers<void>();
+	const lateRelease = Promise.withResolvers<void>();
+	const events: string[] = [];
+	const service = new SessionService(
+		{
+			directory: async (id) => id,
+			resolve: async (id) => ({ profileDir: id, cwd: id, sharedDir: "shared" }),
+		},
+		new ProfileActivity(),
+		async ({ profileDir }) => {
+			const late = profileDir === "late";
+			if (late) {
+				factoryStarted.resolve();
+				await factoryRelease.promise;
+			}
+			return {
+				sessionId: profileDir,
+				messages: [],
+				subscribe: () => () => {},
+				prompt: () => turn.promise,
+				async abort() {
+					events.push("abort");
+					abortStarted.resolve();
+				},
+				extensionRunner: {
+					hasHandlers: () => true,
+					async emit() {
+						events.push(`shutdown:${profileDir}`);
+						if (late) {
+							lateShutdown.resolve();
+							await lateRelease.promise;
+						}
+					},
+				},
+				dispose: () => events.push(`dispose:${profileDir}`),
+			} as unknown as PiSession;
+		},
+	);
+	try {
+		await service.createSession("active");
+		await service.startTurn("active", "active", "hello");
+		const opening = assert.rejects(
+			service.createSession("late"),
+			/SERVER_SHUTDOWN/,
+		);
+		await factoryStarted.promise;
+		const close = service.close();
+		assert.equal(service.close(), close);
+		await assert.rejects(service.createSession("rejected"), /SERVER_SHUTDOWN/);
+		await abortStarted.promise;
+		assert.deepEqual(events, ["abort"]);
+		turn.resolve();
+		factoryRelease.resolve();
+		await opening;
+		await lateShutdown.promise;
+		assert.ok(!events.includes("dispose:late"));
+		lateRelease.resolve();
+		await close;
+		assert.ok(events.indexOf("shutdown:active") > events.indexOf("abort"));
+		assert.ok(
+			events.indexOf("dispose:active") > events.indexOf("shutdown:active"),
+		);
+		assert.ok(events.indexOf("dispose:late") > events.indexOf("shutdown:late"));
+	} finally {
+		turn.resolve();
+		factoryRelease.resolve();
+		lateRelease.resolve();
+		await service.close();
 	}
 });
 
@@ -118,9 +272,8 @@ test("session registry creates, observes, and protects active sessions", async (
 	const pending = new Promise<void>((resolve) => {
 		finish = resolve;
 	});
-	const service = new PiService(
+	const service = sessionService(
 		store,
-		root,
 		async () =>
 			({
 				sessionId: "test-id",

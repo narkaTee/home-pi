@@ -1,0 +1,386 @@
+import { existsSync } from "node:fs";
+import { unlink } from "node:fs/promises";
+import {
+	createSession,
+	disposeSession,
+	findSessionPath,
+	listSessions,
+	type PiSession,
+} from "@home-pi/pi-runtime";
+import type { ProfileActivity } from "./profile-activity.js";
+import type { ProfileResources } from "./profile-resources.js";
+
+export interface SessionEvent {
+	type:
+		| "session_event"
+		| "session_created"
+		| "session_updated"
+		| "session_deleted"
+		| "profile_deleted"
+		| "session_error"
+		| "turn_finished";
+	profileId: string;
+	sessionId?: string;
+	busy?: boolean;
+	event?: unknown;
+}
+
+const SESSION_IDLE_MS = 10 * 60 * 1000;
+
+interface LoadedSession {
+	session: PiSession;
+	busy: boolean;
+	profileId: string;
+	idleTimer?: ReturnType<typeof setTimeout>;
+	turn?: Promise<void>;
+}
+
+async function cleanupErrors(tasks: Iterable<Promise<void>>) {
+	const results = await Promise.allSettled(tasks);
+	return results.flatMap((result) =>
+		result.status === "rejected" ? [result.reason] : [],
+	);
+}
+
+function checkCleanup(errors: unknown[]) {
+	if (errors.length)
+		throw new AggregateError(errors, "Session shutdown failed");
+}
+
+export class SessionService {
+	private readonly sessions = new Map<string, LoadedSession>();
+	private readonly listeners = new Set<(event: SessionEvent) => void>();
+	private readonly openingSessions = new Set<string>();
+	private readonly deletingSessions = new Set<string>();
+	private readonly loading = new Set<Promise<LoadedSession>>();
+	private readonly unloading = new Map<
+		string,
+		{ profileId: string; task: Promise<void> }
+	>();
+	private shutdown?: Promise<void>;
+
+	constructor(
+		private readonly profiles: ProfileResources,
+		private readonly activity: ProfileActivity,
+		private readonly sessionFactory: typeof createSession = createSession,
+	) {}
+
+	subscribe(listener: (event: SessionEvent) => void) {
+		this.listeners.add(listener);
+		return () => this.listeners.delete(listener);
+	}
+
+	private emit(event: SessionEvent) {
+		for (const listener of this.listeners) listener(event);
+	}
+
+	private register(key: string, profileId: string, session: PiSession) {
+		const entry = { session, busy: false, profileId };
+		this.sessions.set(key, entry);
+		session.subscribe((event) =>
+			this.emit({
+				type: "session_event",
+				profileId,
+				sessionId: session.sessionId,
+				event,
+			}),
+		);
+		return entry;
+	}
+
+	private unload(key: string, entry: LoadedSession) {
+		const existing = this.unloading.get(key);
+		if (existing) return existing.task;
+		if (this.sessions.get(key) !== entry) return Promise.resolve();
+		clearTimeout(entry.idleTimer);
+		this.sessions.delete(key);
+		const task = Promise.resolve()
+			.then(async () => {
+				try {
+					if (entry.busy && entry.turn) {
+						const turn = entry.turn;
+						await entry.session.abort();
+						await turn;
+					}
+				} finally {
+					await disposeSession(entry.session);
+				}
+			})
+			.finally(() => {
+				this.unloading.delete(key);
+			});
+		this.unloading.set(key, { profileId: entry.profileId, task });
+		return task;
+	}
+
+	private drain(profileId?: string) {
+		const tasks = new Set<Promise<void>>();
+		for (const closing of this.unloading.values()) {
+			if (!profileId || closing.profileId === profileId)
+				tasks.add(closing.task);
+		}
+		for (const [key, entry] of this.sessions) {
+			if (!profileId || entry.profileId === profileId)
+				tasks.add(this.unload(key, entry));
+		}
+		return tasks;
+	}
+
+	private requireOpen() {
+		if (this.shutdown) throw new Error("SERVER_SHUTDOWN");
+	}
+
+	close(): Promise<void> {
+		this.shutdown ??= Promise.resolve().then(async () => {
+			try {
+				const initial = this.drain();
+				const closing = cleanupErrors(initial);
+				// Runtimes already starting may register after the first drain.
+				await Promise.allSettled(this.loading);
+				const late = cleanupErrors(
+					[...this.drain()].filter((task) => !initial.has(task)),
+				);
+				checkCleanup([...(await closing), ...(await late)]);
+			} finally {
+				this.listeners.clear();
+			}
+		});
+		return this.shutdown;
+	}
+
+	private scheduleEviction(key: string, entry: LoadedSession) {
+		clearTimeout(entry.idleTimer);
+		if (entry.busy || this.shutdown || this.sessions.get(key) !== entry) return;
+		entry.idleTimer = setTimeout(() => {
+			if (entry.busy || this.sessions.get(key) !== entry) return;
+			const { profileId, session } = entry;
+			if (
+				this.activity.isDeleting(profileId) ||
+				this.deletingSessions.has(key)
+			) {
+				this.scheduleEviction(key, entry);
+				return;
+			}
+			void this.unload(key, entry)
+				.catch(() => {
+					this.emit({
+						type: "session_error",
+						profileId,
+						sessionId: session.sessionId,
+						event: "Session shutdown failed",
+					});
+				})
+				.finally(() => {
+					// Unused sessions may not have a file and are no longer discoverable.
+					if (!session.sessionFile || !existsSync(session.sessionFile)) {
+						this.emit({
+							type: "session_deleted",
+							profileId,
+							sessionId: session.sessionId,
+						});
+					}
+				})
+				.catch(() => {});
+		}, SESSION_IDLE_MS);
+		entry.idleTimer.unref();
+	}
+
+	/** Called under the profile deletion guard, after new activity has been blocked. */
+	async closeProfileSessions(id: string) {
+		checkCleanup(await cleanupErrors(this.drain(id)));
+	}
+
+	publishProfileDeleted(id: string) {
+		this.emit({ type: "profile_deleted", profileId: id });
+	}
+
+	private async load(profileId: string, options?: { sessionId: string }) {
+		if (this.sessions.size >= 100) throw new Error("SESSION_LIMIT");
+		const task = (async () => {
+			const resources = await this.profiles.resolve(profileId);
+			this.requireOpen();
+			const session = await this.sessionFactory(resources, options);
+			return this.register(
+				`${profileId}:${options?.sessionId ?? session.sessionId}`,
+				profileId,
+				session,
+			);
+		})();
+		this.loading.add(task);
+		try {
+			return await task;
+		} finally {
+			this.loading.delete(task);
+		}
+	}
+
+	async createSession(profileId: string) {
+		this.requireOpen();
+		const release = this.activity.beginSession(profileId);
+		try {
+			const entry = await this.load(profileId);
+			this.requireOpen();
+			const sessionId = entry.session.sessionId;
+			this.scheduleEviction(`${profileId}:${sessionId}`, entry);
+			this.emit({ type: "session_created", profileId, sessionId });
+			return { profileId, sessionId };
+		} finally {
+			release();
+		}
+	}
+
+	async listSessions(profileId: string) {
+		const persisted = await listSessions({
+			profileDir: await this.profiles.directory(profileId),
+		});
+		const result = new Map(
+			persisted.map((item) => [
+				item.id,
+				{ profileId, sessionId: item.id, name: item.name, busy: false },
+			]),
+		);
+		for (const entry of this.sessions.values()) {
+			if (entry.profileId !== profileId) continue;
+			const sessionId = entry.session.sessionId;
+			result.set(sessionId, {
+				profileId,
+				sessionId,
+				name: result.get(sessionId)?.name,
+				busy: entry.busy,
+			});
+		}
+		return [...result.values()];
+	}
+
+	async openSession(profileId: string, sessionId: string) {
+		this.requireOpen();
+		const key = `${profileId}:${sessionId}`;
+		if (this.deletingSessions.has(key)) throw new Error("SESSION_BUSY");
+		const release = this.activity.beginSession(profileId);
+		try {
+			const closing = this.unloading.get(key);
+			if (closing) await closing.task;
+			this.requireOpen();
+			if (this.deletingSessions.has(key)) throw new Error("SESSION_BUSY");
+			let entry = this.sessions.get(key);
+			if (!entry) {
+				if (this.openingSessions.has(key)) throw new Error("SESSION_BUSY");
+				this.openingSessions.add(key);
+				try {
+					entry = await this.load(profileId, { sessionId });
+				} finally {
+					this.openingSessions.delete(key);
+				}
+			}
+			this.requireOpen();
+			this.scheduleEviction(key, entry);
+		} finally {
+			release();
+		}
+	}
+
+	sessionSnapshot(profileId: string, sessionId: string) {
+		const entry = this.sessions.get(`${profileId}:${sessionId}`);
+		if (!entry) throw new Error("SESSION_LOST");
+		return {
+			profileId,
+			sessionId,
+			busy: entry.busy,
+			messages: entry.session.sessionManager
+				.getBranch()
+				.flatMap((item) => (item.type === "message" ? [item.message] : [])),
+		};
+	}
+
+	async startTurn(profileId: string, sessionId: string, text: string) {
+		if (!text.trim()) throw new Error("INVALID_INPUT");
+		await this.openSession(profileId, sessionId);
+		this.requireOpen();
+		const key = `${profileId}:${sessionId}`;
+		const entry = this.sessions.get(key);
+		if (!entry) throw new Error("SESSION_LOST");
+		if (entry.busy || this.deletingSessions.has(key))
+			throw new Error("SESSION_BUSY");
+		const release = this.activity.beginSession(profileId);
+		entry.busy = true;
+		clearTimeout(entry.idleTimer);
+		const turn = (async () => {
+			let outcome: {
+				status: "completed" | "failed" | "aborted";
+				error?: string;
+			} = { status: "completed" };
+			try {
+				this.emit({
+					type: "session_updated",
+					profileId,
+					sessionId,
+					busy: true,
+				});
+				await entry.session.prompt(text);
+				const last = entry.session.messages.at(-1);
+				if (last?.role === "assistant" && last.stopReason === "aborted")
+					outcome = { status: "aborted" };
+				else if (last?.role === "assistant" && last.stopReason === "error")
+					outcome = { status: "failed", error: last.errorMessage };
+			} catch (error) {
+				outcome = { status: "failed", error: String(error) };
+			} finally {
+				entry.busy = false;
+				this.scheduleEviction(key, entry);
+				release();
+				this.emit({
+					type: "session_updated",
+					profileId,
+					sessionId,
+					busy: false,
+				});
+				this.emit({
+					type: "turn_finished",
+					profileId,
+					sessionId,
+					event: outcome,
+				});
+			}
+		})();
+		entry.turn = turn;
+		const clear = () => {
+			if (entry.turn === turn) entry.turn = undefined;
+		};
+		void turn.then(clear, clear);
+	}
+
+	async abortSession(profileId: string, sessionId: string) {
+		const key = `${profileId}:${sessionId}`;
+		if (this.deletingSessions.has(key) || this.activity.isDeleting(profileId))
+			throw new Error("SESSION_BUSY");
+		const entry = this.sessions.get(key);
+		if (!entry) throw new Error("SESSION_LOST");
+		await entry.session.abort();
+	}
+
+	async deleteSession(profileId: string, sessionId: string) {
+		this.requireOpen();
+		const key = `${profileId}:${sessionId}`;
+		if (this.openingSessions.has(key) || this.deletingSessions.has(key))
+			throw new Error("SESSION_BUSY");
+		const release = this.activity.beginSession(profileId);
+		this.deletingSessions.add(key);
+		try {
+			const entry = this.sessions.get(key);
+			if (entry?.busy) throw new Error("SESSION_BUSY");
+			const path = await findSessionPath(
+				await this.profiles.resolve(profileId),
+				sessionId,
+			);
+			const closing = this.unloading.get(key);
+			if (closing) await closing.task;
+			if (!entry && !path) throw new Error("SESSION_LOST");
+			if (entry) await this.unload(key, entry);
+			if (path) await unlink(path);
+			this.emit({ type: "session_deleted", profileId, sessionId });
+		} finally {
+			this.deletingSessions.delete(key);
+			release();
+		}
+	}
+}

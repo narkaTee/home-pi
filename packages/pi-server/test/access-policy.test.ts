@@ -7,10 +7,6 @@ test("each API route enforces its declared operation", async () => {
 	const operations: Operation[] = [];
 	const app = await createServer({
 		store: { read: async () => "{}", save: async () => {} },
-		runtime: {
-			prompt: async () => ({}),
-			conversation: async () => ({ sessionId: "x", text: "ok" }),
-		},
 		publicDir,
 		access: {
 			allowRequest: () => true,

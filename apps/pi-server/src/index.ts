@@ -1,7 +1,8 @@
 import {
+	closeOnSignals,
+	createPiServices,
 	createServer,
 	DirectoryConfigStore,
-	PiService,
 } from "@home-pi/pi-server";
 import { publicDir } from "@home-pi/pi-web";
 
@@ -10,17 +11,13 @@ const dataDir =
 const cwd = process.env.PI_SERVER_CWD || undefined;
 const store = new DirectoryConfigStore(dataDir);
 await store.init();
-const runtime = new PiService(
-	store,
-	cwd,
-	undefined,
-	process.env.PI_PACKAGE_LOCAL_ROOT,
-);
+const services = createPiServices(store, {
+	sharedCwd: cwd,
+	localPackageRoot: process.env.PI_PACKAGE_LOCAL_ROOT,
+});
 const app = await createServer({
 	store,
-	runtime,
-	sessions: runtime,
-	profiles: store,
+	...services,
 	publicDir: process.env.PI_SERVER_PUBLIC_DIR || publicDir,
 	access: {
 		allowRequest: () => true,
@@ -28,6 +25,7 @@ const app = await createServer({
 		authorizeWebSocket: () => true,
 	},
 });
+closeOnSignals(app);
 await app.listen({
 	host: process.env.PI_SERVER_HOST || "0.0.0.0",
 	port: Number(process.env.PORT || 8099),

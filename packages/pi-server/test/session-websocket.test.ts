@@ -6,7 +6,11 @@ import { test } from "node:test";
 import type { PiSession } from "@home-pi/pi-runtime";
 import { publicDir } from "@home-pi/pi-web";
 import type { WebSocket } from "ws";
-import { createServer, DirectoryConfigStore, PiService } from "../src/index.js";
+import {
+	createPiServices,
+	createServer,
+	DirectoryConfigStore,
+} from "../src/index.js";
 
 function inbox(socket: WebSocket) {
 	const queued: unknown[] = [];
@@ -43,21 +47,23 @@ test("WebSocket coordinates discovery, attachment and live turns", {
 	const turn = new Promise<void>((resolve) => {
 		finish = resolve;
 	});
-	const service = new PiService(store, dir, async () => {
-		let emit: (event: unknown) => void = () => {};
-		return {
-			sessionId: "pi-id",
-			messages: [],
-			sessionManager: { getBranch: () => [] },
-			subscribe: (listener: typeof emit) => {
-				emit = listener;
-			},
-			prompt: async () => {
-				emit({ type: "message_update" });
-				await turn;
-			},
-			dispose: () => {},
-		} as unknown as PiSession;
+	const { sessions: service } = createPiServices(store, {
+		sessionFactory: async () => {
+			let emit: (event: unknown) => void = () => {};
+			return {
+				sessionId: "pi-id",
+				messages: [],
+				sessionManager: { getBranch: () => [] },
+				subscribe: (listener: typeof emit) => {
+					emit = listener;
+				},
+				prompt: async () => {
+					emit({ type: "message_update" });
+					await turn;
+				},
+				dispose: () => {},
+			} as unknown as PiSession;
+		},
 	});
 	let release = () => {};
 	let entered = () => {};
@@ -76,7 +82,6 @@ test("WebSocket coordinates discovery, attachment and live turns", {
 	};
 	const app = await createServer({
 		store,
-		runtime: service,
 		sessions: service,
 		publicDir,
 		access: {

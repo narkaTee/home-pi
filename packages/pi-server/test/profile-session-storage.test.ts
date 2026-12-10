@@ -1,14 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
-import {
-	createSession,
-	listSessions,
-	type PiSession,
-} from "@home-pi/pi-runtime";
-import { createServer, DirectoryConfigStore, PiService } from "../src/index.js";
+import { createSession, listSessions } from "@home-pi/pi-runtime";
+import { createPiServices, DirectoryConfigStore } from "../src/index.js";
 
 test("Pi session history survives idle eviction and reopens by Pi ID", async (t) => {
 	t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -72,7 +68,7 @@ test("Pi session history survives idle eviction and reopens by Pi ID", async (t)
 		} finally {
 			restored.dispose();
 		}
-		const service = new PiService(store);
+		const { sessions: service } = createPiServices(store);
 		await service.openSession(profile.id, id);
 		t.mock.timers.tick(10 * 60 * 1000 - 1);
 		assert.equal(service.sessionSnapshot(profile.id, id).sessionId, id);
@@ -92,6 +88,7 @@ test("Pi session history survives idle eviction and reopens by Pi ID", async (t)
 				),
 		);
 		t.mock.timers.tick(10 * 60 * 1000);
+		await service.close();
 		await assert.rejects(
 			createSession(
 				{ ...resources, profileDir: store.profileDir("default") },
@@ -100,82 +97,6 @@ test("Pi session history survives idle eviction and reopens by Pi ID", async (t)
 			/SESSION_LOST/,
 		);
 	} finally {
-		await rm(root, { recursive: true, force: true });
-	}
-});
-
-test("profile deletion rejects active turns and disposes idle sessions", async () => {
-	const root = await mkdtemp(join(tmpdir(), "pi-profile-delete-"));
-	const store = new DirectoryConfigStore(root);
-	await store.init();
-	const profile = await store.createProfile("Test");
-	let release!: () => void;
-	let started!: () => void;
-	const running = new Promise<void>((resolve) => {
-		started = resolve;
-	});
-	const wait = new Promise<void>((resolve) => {
-		release = resolve;
-	});
-	let disposed = false;
-	const factory = async () =>
-		({
-			sessionId: "pi-id",
-			prompt: async () => {
-				started();
-				await wait;
-			},
-			messages: [],
-			getLastAssistantText: () => "ok",
-			dispose: () => {
-				disposed = true;
-			},
-		}) as unknown as PiSession;
-	const runtime = new PiService(store, root, factory);
-	const app = await createServer({
-		store,
-		profiles: store,
-		runtime,
-		publicDir: resolve("packages/pi-web/dist/client"),
-		access: { allowRequest: () => true, authorize: () => true },
-	});
-	try {
-		await mkdir(join(store.profileDir(profile.id), "sessions"));
-		await writeFile(
-			join(store.profileDir(profile.id), "sessions", "history.jsonl"),
-			"history",
-		);
-		const turn = runtime.conversation("hello", undefined, profile.id);
-		await running;
-		assert.equal(
-			(
-				await app.inject({
-					method: "DELETE",
-					url: `/api/profiles/${profile.id}`,
-				})
-			).statusCode,
-			409,
-		);
-		assert.equal(disposed, false);
-		await stat(join(store.profileDir(profile.id), "sessions", "history.jsonl"));
-		release();
-		assert.equal((await turn).sessionId, "pi-id");
-		assert.equal(
-			(
-				await app.inject({
-					method: "DELETE",
-					url: `/api/profiles/${profile.id}`,
-				})
-			).statusCode,
-			204,
-		);
-		assert.equal(disposed, true);
-		await assert.rejects(stat(store.profileDir(profile.id)), {
-			code: "ENOENT",
-		});
-	} finally {
-		release();
-		await app.close();
 		await rm(root, { recursive: true, force: true });
 	}
 });

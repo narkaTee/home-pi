@@ -3,7 +3,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { createServer, DirectoryConfigStore } from "@home-pi/pi-server";
+import {
+	createPiServices,
+	createServer,
+	DirectoryConfigStore,
+} from "@home-pi/pi-server";
 import { createAccess } from "../src/access.js";
 
 async function setup(standalone: boolean) {
@@ -12,8 +16,7 @@ async function setup(standalone: boolean) {
 	await store.init();
 	const app = await createServer({
 		store,
-		profiles: store,
-		runtime: { prompt: async (text) => ({ text: `reply: ${text}` }) },
+		profiles: createPiServices(store).profiles,
 		access: createAccess(standalone, async (id) => id === "admin"),
 		publicDir: resolve("packages/pi-web/dist/client"),
 	});
