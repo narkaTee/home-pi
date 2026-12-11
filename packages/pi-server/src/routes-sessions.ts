@@ -1,6 +1,6 @@
 import websocket from "@fastify/websocket";
 import type { FastifyInstance } from "fastify";
-import type { AccessPolicy, Operation } from "./index.js";
+import type { AccessPolicy, Operation } from "./access-policy.js";
 import type { SessionEvent, SessionService } from "./session-service.js";
 
 export type SessionSocketService = Pick<
@@ -36,7 +36,7 @@ const errors = new Set([
 	"SERVER_SHUTDOWN",
 ]);
 
-export async function registerSessionSocket(
+export async function registerSessionRoutes(
 	app: FastifyInstance,
 	service: SessionSocketService,
 	access: AccessPolicy,

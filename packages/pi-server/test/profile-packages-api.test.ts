@@ -17,6 +17,38 @@ import {
 	DirectoryConfigStore,
 } from "../src/index.js";
 
+test("package routes return 503 when profiles exist but package management is unavailable", async (t) => {
+	const dir = await mkdtemp(join(tmpdir(), "profile-package-unavailable-"));
+	const store = new DirectoryConfigStore(dir);
+	await store.init();
+	const app = await createServer({
+		store,
+		profiles: createPiServices(store).profiles,
+		publicDir: resolve("packages/pi-web/dist/client"),
+		access: { allowRequest: () => true, authorize: () => true },
+	});
+	t.after(async () => {
+		await app.close();
+		await rm(dir, { recursive: true, force: true });
+	});
+	const path = "/api/profiles/default/packages";
+	assert.equal((await app.inject(path)).statusCode, 503);
+	assert.equal(
+		(
+			await app.inject({
+				method: "POST",
+				url: `${path}/install`,
+				payload: { source: "npm:example" },
+			})
+		).statusCode,
+		503,
+	);
+	assert.equal(
+		(await app.inject("/api/profiles/missing/packages")).statusCode,
+		404,
+	);
+});
+
 test("manages native packages per profile and rejects stale settings writes", async (t) => {
 	const dir = await mkdtemp(join(tmpdir(), "profile-package-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));

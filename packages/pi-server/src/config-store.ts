@@ -9,7 +9,11 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
-import type { ConfigStore } from "./index.js";
+
+export interface ConfigStore {
+	read(name: string): Promise<string>;
+	save(name: string, value: unknown): Promise<void>;
+}
 
 export interface ProfileMetadata {
 	id: string;
