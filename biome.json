@@ -1,19 +1,37 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
-  "vcs": {
-    "enabled": false,
-    "clientKind": "git",
-    "useIgnoreFile": false
-  },
-  "files": { "ignoreUnknown": false },
-  "formatter": { "enabled": true, "indentStyle": "tab" },
-  "linter": {
-    "enabled": true,
-    "rules": { "preset": "recommended" }
-  },
-  "javascript": { "formatter": { "quoteStyle": "double" } },
-  "assist": {
-    "enabled": true,
-    "actions": { "source": { "organizeImports": "on" } }
-  }
+	"$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
+	"vcs": {
+		"enabled": false,
+		"clientKind": "git",
+		"useIgnoreFile": false
+	},
+	"files": {
+		"ignoreUnknown": false,
+		"includes": [
+			"biome.json",
+			"package.json",
+			"apps/*/package.json",
+			"apps/*/tsconfig*.json",
+			"apps/*/src/**",
+			"apps/*/test/**",
+			"packages/*/package.json",
+			"packages/*/tsconfig*.json",
+			"packages/*/src/**",
+			"packages/*/test/**",
+			"packages/pi-web/index.js",
+			"packages/pi-web/index.d.ts",
+			"packages/pi-web/vite.config.ts",
+			"packages/pi-web/vitest-setup.ts"
+		]
+	},
+	"formatter": { "enabled": true, "indentStyle": "tab" },
+	"linter": {
+		"enabled": true,
+		"rules": { "preset": "recommended" }
+	},
+	"javascript": { "formatter": { "quoteStyle": "double" } },
+	"assist": {
+		"enabled": true,
+		"actions": { "source": { "organizeImports": "on" } }
+	}
 }
