@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { websocket } from "./api.mjs";
 
 const port = process.env.HAOS_WEB_PORT || "18123";
 const base = `http://127.0.0.1:${port}`;
@@ -40,62 +41,6 @@ async function request(path, { data, token, form } = {}) {
   return body ? JSON.parse(body) : {};
 }
 
-async function websocket(token, action) {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/api/websocket`);
-  const pending = new Map();
-  let id = 0;
-
-  const auth = new Promise((resolveAuth, reject) => {
-    const timeout = setTimeout(
-      () => reject(new Error("WebSocket authentication timed out")),
-      15000,
-    );
-    ws.onerror = () => {
-      clearTimeout(timeout);
-      reject(new Error("WebSocket connection failed"));
-    };
-    ws.onclose = () => {
-      clearTimeout(timeout);
-      reject(new Error("WebSocket closed"));
-      for (const p of pending.values()) p.reject(new Error("WebSocket closed"));
-    };
-    ws.onmessage = (event) => {
-      const msg = JSON.parse(String(event.data));
-      if (msg.type === "auth_required")
-        ws.send(JSON.stringify({ type: "auth", access_token: token }));
-      else if (msg.type === "auth_ok") {
-        clearTimeout(timeout);
-        resolveAuth();
-      } else if (msg.type === "auth_invalid") {
-        clearTimeout(timeout);
-        reject(new Error("WebSocket authentication rejected"));
-      } else if (msg.type === "result" && pending.has(msg.id)) {
-        const p = pending.get(msg.id);
-        pending.delete(msg.id);
-        msg.success
-          ? p.resolve(msg.result)
-          : p.reject(new Error(JSON.stringify(msg.error)));
-      }
-    };
-  });
-
-  try {
-    await auth;
-    const call = (type, args = {}) =>
-      new Promise((resolveCall, reject) => {
-        const next = ++id;
-        pending.set(next, { resolve: resolveCall, reject });
-        ws.send(JSON.stringify({ id: next, type, ...args }));
-        setTimeout(() => {
-          if (pending.delete(next)) reject(new Error(`${type} timed out`));
-        }, 15000).unref();
-      });
-    return await action(call);
-  } finally {
-    ws.close();
-  }
-}
-
 try {
   const state = await request("/api/onboarding");
   if (!Array.isArray(state) || state.some((step) => step.done))
@@ -123,7 +68,7 @@ try {
   });
 
   console.log("Creating regular test user...");
-  const longLivedToken = await websocket(access_token, async (call) => {
+  const longLivedToken = await websocket(base, access_token, async (call) => {
     const created = await call("config/auth/create", {
       name: user.name,
       group_ids: ["system-users"],

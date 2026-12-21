@@ -128,6 +128,7 @@ demo_ready() {
 }
 
 configure_demo() {
+  if demo_ready >/dev/null 2>&1; then return; fi
   echo 'Configuring Home Assistant demo entities...'
   vm_ssh 'set -eu
     config=/mnt/data/supervisor/homeassistant/configuration.yaml
@@ -155,11 +156,18 @@ wait_for() {
   return 1
 }
 
+configure_fixtures() {
+  wait_for 'Home Assistant API' token_ready
+  configure_demo
+  node "$HERE/fixtures.mjs" "$DIR" "$PORT"
+}
+
 setup() {
   if [[ -f "$DIR/frozen" ]]; then
     [[ -f "$DIR/demo-prepared" ]] || { echo 'This VM predates demo provisioning. Recreate it as described in dev/haos/README.md.' >&2; exit 1; }
     echo 'Preparation already complete.'
     if ! vm_running; then start_vm working; fi
+    configure_fixtures
     return
   fi
 
@@ -175,8 +183,7 @@ setup() {
     echo 'Existing API token verified.'
   fi
 
-  token_ready >/dev/null || { echo 'API token verification failed.' >&2; exit 1; }
-  configure_demo
+  configure_fixtures
   stop_vm
   for ((i=0; i<90; i++)); do if ! vm_running; then break; fi; sleep 2; done
   require_stopped
@@ -285,13 +292,30 @@ sync_app() {
   echo 'App started.'
 }
 
+sync_integration() {
+  echo 'Syncing Home Pi custom integration...'
+  tar -C "$ROOT/custom_components/home_pi" --exclude='__pycache__' -cf - . |
+    vm_ssh 'set -eu
+      target=/mnt/data/supervisor/homeassistant/custom_components
+      mkdir -p "$target"
+      stage=$(mktemp -d "$target/.home_pi.XXXXXX")
+      trap '\''rm -rf "$stage"'\'' EXIT
+      tar -xf - -C "$stage"
+      test -f "$stage/manifest.json"
+      chmod 755 "$stage"
+      rm -rf "$target/home_pi"
+      mv "$stage" "$target/home_pi"'
+  echo 'Restarting Home Assistant Core to load the integration...'
+  vm_ssh 'ha core restart'
+}
+
 case ${1:-} in
   setup) setup "${2:-}" ;;
   start) start_vm working ;;
   stop) stop_vm ;;
   status) if vm_running; then echo "Running (PID $(<"$DIR/qemu.pid"))"; else echo 'Stopped'; fi ;;
   reset) reset_vm ;;
-  sync) sync_app ;;
+  sync) sync_app; sync_integration; configure_fixtures ;;
   logs) vm_ssh 'ha apps logs -f local_home_pi' ;;
   ssh) shift; exec ssh "${SSH_OPTS[@]}" root@127.0.0.1 "$@" ;;
   *) echo 'Usage: haos {setup VERSION|start|stop|status|reset|sync|logs|ssh [command...]}' >&2; exit 1 ;;
