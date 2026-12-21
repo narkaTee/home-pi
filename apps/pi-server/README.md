@@ -10,7 +10,7 @@ podman run --rm -p 127.0.0.1:8099:8099 -v "$PWD/pi-data:/data:Z" pi-server
 
 Open http://127.0.0.1:8099/. The standalone server uses an allow-all access policy. Do not expose it to untrusted clients.
 
-`PI_SERVER_DATA_DIR` selects the data directory (default `/data`; `PI_AGENT_DIR` is accepted as a fallback). Each profile runs Pi from its own persistent `profiles/<id>/workspace/`; set `PI_SERVER_CWD` to explicitly use a single shared workspace for all profiles. The data directory contains:
+`PI_SERVER_DATA_DIR` selects the data directory (default `/data`; `PI_AGENT_DIR` is accepted as a fallback). Each profile runs Pi from its own persistent `profiles/<id>/workspace/`. The data directory contains:
 
 - `shared/auth.json` and `shared/models.json` for shared credentials and models.
 - `shared/settings.json` for shared `defaultProvider` and `defaultModel`.

@@ -8,11 +8,9 @@ import { publicDir } from "@home-pi/pi-web";
 
 const dataDir =
 	process.env.PI_SERVER_DATA_DIR || process.env.PI_AGENT_DIR || "/data";
-const cwd = process.env.PI_SERVER_CWD || undefined;
 const store = new DirectoryConfigStore(dataDir);
 await store.init();
 const services = createPiServices(store, {
-	sharedCwd: cwd,
 	localPackageRoot: process.env.PI_PACKAGE_LOCAL_ROOT,
 });
 const app = await createServer({

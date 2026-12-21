@@ -7,22 +7,17 @@ import type { PiSession, Profile } from "@home-pi/pi-runtime";
 import { DirectoryConfigStore } from "../src/config-store/directory.js";
 import type { ConfigStore } from "../src/config-store/index.js";
 import { ProfileActivity } from "../src/profile-activity.js";
-import { createProfileResources } from "../src/profile-resources.js";
 import { SessionService } from "../src/session-service.js";
 
 function sessionService(store: ConfigStore, factory: () => Promise<PiSession>) {
-	return new SessionService(
-		createProfileResources(store),
-		new ProfileActivity(),
-		factory,
-	);
+	return new SessionService(store, new ProfileActivity(), factory);
 }
 
 test("loaded sessions are scoped to a profile even when Pi IDs match", async () => {
 	const loaded: string[] = [];
 	const service = new SessionService(
 		{
-			resolve: async (id): Promise<Profile> => ({
+			resolveProfile: async (id): Promise<Profile> => ({
 				profileDir: `/profiles/${id}`,
 				cwd: `/profiles/${id}/workspace`,
 				sharedDir: "/shared",
@@ -191,7 +186,11 @@ test("server close aborts turns and drains runtimes already starting", {
 	const service = new SessionService(
 		{
 			directory: async (id) => id,
-			resolve: async (id) => ({ profileDir: id, cwd: id, sharedDir: "shared" }),
+			resolveProfile: async (id) => ({
+				profileDir: id,
+				cwd: id,
+				sharedDir: "shared",
+			}),
 		},
 		new ProfileActivity(),
 		async ({ profileDir }) => {

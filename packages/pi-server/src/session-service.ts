@@ -7,8 +7,8 @@ import {
 	listSessions,
 	type PiSession,
 } from "@home-pi/pi-runtime";
+import type { ConfigStore } from "./config-store/index.js";
 import type { ProfileActivity } from "./profile-activity.js";
-import type { ProfileResources } from "./profile-resources.js";
 
 export interface SessionEvent {
 	type:
@@ -60,7 +60,7 @@ export class SessionService {
 	private shutdown?: Promise<void>;
 
 	constructor(
-		private readonly profiles: ProfileResources,
+		private readonly store: Pick<ConfigStore, "resolveProfile">,
 		private readonly activity: ProfileActivity,
 		private readonly sessionFactory: typeof createSession = createSession,
 	) {}
@@ -197,7 +197,7 @@ export class SessionService {
 	private async load(profileId: string, options?: { sessionId: string }) {
 		if (this.sessions.size >= 100) throw new Error("SESSION_LIMIT");
 		const task = (async () => {
-			const profile = await this.profiles.resolve(profileId);
+			const profile = await this.store.resolveProfile(profileId);
 			this.requireOpen();
 			const session = await this.sessionFactory(profile, options);
 			return this.register(
@@ -230,7 +230,7 @@ export class SessionService {
 	}
 
 	async listSessions(profileId: string) {
-		const profile = await this.profiles.resolve(profileId, {
+		const profile = await this.store.resolveProfile(profileId, {
 			ensureWorkspace: false,
 		});
 		const persisted = await listSessions(profile);
@@ -370,7 +370,7 @@ export class SessionService {
 			const entry = this.sessions.get(key);
 			if (entry?.busy) throw new Error("SESSION_BUSY");
 			const path = await findSessionPath(
-				await this.profiles.resolve(profileId),
+				await this.store.resolveProfile(profileId),
 				sessionId,
 			);
 			const closing = this.unloading.get(key);

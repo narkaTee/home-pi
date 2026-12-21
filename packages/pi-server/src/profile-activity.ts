@@ -10,18 +10,12 @@ export class ProfileActivity {
 	private readonly packageChanges = new Set<string>();
 	private readonly deletions = new Set<string>();
 
-	constructor(private readonly sharedWorkspace = false) {}
-
 	isDeleting(id: string) {
 		return this.deletions.has(id);
 	}
 
 	beginSession(id: string): () => void {
-		if (
-			this.isDeleting(id) ||
-			this.packageChanges.has(id) ||
-			(this.sharedWorkspace && this.packageChanges.size)
-		) {
+		if (this.isDeleting(id) || this.packageChanges.has(id)) {
 			throw new ProfileBusyError();
 		}
 		this.activeSessions.set(id, (this.activeSessions.get(id) ?? 0) + 1);
@@ -33,13 +27,7 @@ export class ProfileActivity {
 	}
 
 	beginPackageChange(id: string): () => void {
-		if (
-			this.isBusy(id) ||
-			(this.sharedWorkspace &&
-				(this.activeSessions.size || this.packageChanges.size))
-		) {
-			throw new ProfileBusyError();
-		}
+		if (this.isBusy(id)) throw new ProfileBusyError();
 		this.packageChanges.add(id);
 		return this.releaseOnce(() => this.packageChanges.delete(id));
 	}

@@ -7,7 +7,6 @@ import { PackageRequestError } from "@home-pi/pi-runtime";
 import { DirectoryConfigStore } from "../src/config-store/directory.js";
 import { PackageService } from "../src/package-service.js";
 import { ProfileActivity, ProfileBusyError } from "../src/profile-activity.js";
-import { createProfileResources } from "../src/profile-resources.js";
 
 test("package changes exclude session activity and release the guard on failure", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "package-service-"));
@@ -17,15 +16,14 @@ test("package changes exclude session activity and release the guard on failure"
 	const store = new DirectoryConfigStore(join(root, "data"));
 	await store.init();
 	const activity = new ProfileActivity();
-	const resources = createProfileResources(store);
 	const gate = Promise.withResolvers<void>();
 	let resolves = 0;
 	const packages = new PackageService(
 		{
-			resolve: async (id) => {
+			resolveProfile: async (id) => {
 				resolves++;
 				await gate.promise;
-				return resources.resolve(id);
+				return store.resolveProfile(id);
 			},
 		},
 		activity,

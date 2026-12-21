@@ -17,7 +17,7 @@ Open http://127.0.0.1:8099/. From the repository root, `npm run check` and `npm 
 
 The data directory defaults to `/data/agent` (or `./data` in standalone mode), configurable with `HOME_PI_AGENT_DIR`. It contains `shared/auth.json`, `shared/models.json` and optional `shared/settings.json` for global `defaultProvider` and `defaultModel`, plus `profiles/<id>/profile.json` and native Pi configuration such as `settings.json`, `SYSTEM.md`, and `extensions/`. The default profile has ID `default`. New profiles start with `defaultTools: []` and no profile extensions.
 
-Each profile runs Pi from its own persistent `profiles/<id>/workspace/` directory. Set `HOME_PI_CWD` only to explicitly use a single shared workspace for all profiles. The workspace is trusted: Pi can load its `.pi/settings.json`, `.pi/extensions/`, and applicable `AGENTS.md` files, which may enable capabilities. Extensions run with the server's privileges. Project settings override profile settings, which override shared model defaults. Other fields in shared settings have no global effect. Configuration changes apply to new sessions.
+Each profile runs Pi from its own persistent `profiles/<id>/workspace/` directory. The workspace is trusted: Pi can load its `.pi/settings.json`, `.pi/extensions/`, and applicable `AGENTS.md` files, which may enable capabilities. Extensions run with the server's privileges. Project settings override profile settings, which override shared model defaults. Other fields in shared settings have no global effect. Configuration changes apply to new sessions.
 
 ## Profile packages
 

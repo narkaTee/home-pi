@@ -30,7 +30,6 @@ const store = new DirectoryConfigStore(
 await store.init();
 
 const services = createPiServices(store, {
-	sharedCwd: process.env.HOME_PI_CWD || undefined,
 	localPackageRoot: process.env.PI_PACKAGE_LOCAL_ROOT,
 });
 const app = await createServer({

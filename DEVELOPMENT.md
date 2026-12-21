@@ -29,9 +29,9 @@ This is intentional to make iteration easier.
 
 Run `npm run dev` from the repository root to start the backend with `tsx watch` and the frontend with Vite. Open http://localhost:5173/. Alternatively, run `npm run dev:backend` and `npm run dev:frontend` separately.
 
-The backend listens on `127.0.0.1:8099` and uses `.local/development/`. Each backend start copies shared files from `.local/pi-config/`; source-triggered restarts preserve the development copies. Profiles are seeded when absent.
+The backend listens on `127.0.0.1:8099` and uses `.local/development/`. Each backend start copies shared files from `.local/pi-config/`; source-triggered restarts preserve the development copies. Profiles are seeded when absent. Each profile uses its own `profiles/<id>/workspace/` inside the data directory.
 
-Overrides: `PI_SERVER_DATA_DIR`, `PI_SERVER_CWD`, `PI_SERVER_HOST`, `PORT` and `HOME_PI_PI_CONFIG`. Set `VITE_BACKEND_URL` if the backend is not at `http://127.0.0.1:8099`.
+Overrides: `PI_SERVER_DATA_DIR`, `PI_SERVER_HOST`, `PORT` and `HOME_PI_PI_CONFIG`. Set `VITE_BACKEND_URL` if the backend is not at `http://127.0.0.1:8099`.
 
 ## Standalone server
 

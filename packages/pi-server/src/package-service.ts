@@ -1,16 +1,16 @@
 import { type PackageAction, profilePackageManager } from "@home-pi/pi-runtime";
+import type { ConfigStore } from "./config-store/index.js";
 import type { ProfileActivity } from "./profile-activity.js";
-import type { ProfileResources } from "./profile-resources.js";
 
 export class PackageService {
 	constructor(
-		private readonly profiles: ProfileResources,
+		private readonly store: Pick<ConfigStore, "resolveProfile">,
 		private readonly activity: ProfileActivity,
 		private readonly localRoot?: string,
 	) {}
 
 	private async manager(id: string) {
-		const profile = await this.profiles.resolve(id);
+		const profile = await this.store.resolveProfile(id);
 		return profilePackageManager(profile, this.localRoot);
 	}
 
