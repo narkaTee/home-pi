@@ -231,6 +231,22 @@ test("opens settings directly from its hash route", async () => {
 	expect(window.location.hash).toBe("#/settings");
 });
 
+test("marks only the current hash route in the navigation", async () => {
+	render(() => <App />);
+	const nav = within(screen.getByRole("navigation", { name: "Pages" }));
+	const conversation = nav.getByRole("link", { name: "Conversation" });
+	const settings = await nav.findByRole("link", { name: "Settings" });
+	expect(nav.getByRole("link", { current: "page" })).toBe(conversation);
+
+	fireEvent.click(settings);
+	await screen.findByLabelText("Name");
+	expect(nav.getByRole("link", { current: "page" })).toBe(settings);
+
+	fireEvent.click(conversation);
+	await screen.findByLabelText("Profile");
+	expect(nav.getByRole("link", { current: "page" })).toBe(conversation);
+});
+
 test("keeps the selected session and draft across routes on one connection", async () => {
 	render(() => <App />);
 	const button = await screen.findByRole("button", { name: "New session" });

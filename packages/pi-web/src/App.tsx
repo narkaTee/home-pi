@@ -1,9 +1,36 @@
+import { useLocation } from "@solidjs/router";
 import { createSignal, Loading, onSettled, Show } from "solid-js";
 import { api, message, type Profile } from "./api";
 import { AppContext } from "./app-context";
 import { createConversationState } from "./conversation-state";
 import { Router } from "./router";
 import "./style.css";
+
+function Navigation(props: { settingsAllowed: boolean }) {
+	const location = useLocation();
+	// Match the logical pathname because automatic anchor matching ignores the hash.
+	const currentPath = () => location.pathname.replace(/\/+$/, "") || "/";
+	return (
+		<nav class="navigation" aria-label="Pages">
+			<a
+				class="nav-link"
+				href={Router.paths()}
+				aria-current={currentPath() === "/" ? "page" : "false"}
+			>
+				Conversation
+			</a>
+			<Show when={props.settingsAllowed}>
+				<a
+					class="nav-link"
+					href={Router.paths.settings}
+					aria-current={currentPath() === "/settings" ? "page" : "false"}
+				>
+					Settings
+				</a>
+			</Show>
+		</nav>
+	);
+}
 
 export default function App() {
 	const conversation = createConversationState();
@@ -52,16 +79,7 @@ export default function App() {
 							</div>
 						</header>
 						<main>
-							<nav class="navigation" aria-label="Pages">
-								<a class="nav-link" href={Router.paths()}>
-									Conversation
-								</a>
-								<Show when={access() === "allowed"}>
-									<a class="nav-link" href={Router.paths.settings}>
-										Settings
-									</a>
-								</Show>
-							</nav>
+							<Navigation settingsAllowed={access() === "allowed"} />
 							<Loading fallback={<p>Loading…</p>}>{props.children}</Loading>
 							<p class="access-status" role="status" aria-live="polite">
 								{accessStatus()}
