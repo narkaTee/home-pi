@@ -4,15 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { PiSession, Profile } from "@home-pi/pi-runtime";
-import { DirectoryConfigStore } from "../src/config-store.js";
+import { DirectoryConfigStore } from "../src/config-store/directory.js";
+import type { ConfigStore } from "../src/config-store/index.js";
 import { ProfileActivity } from "../src/profile-activity.js";
 import { createProfileResources } from "../src/profile-resources.js";
 import { SessionService } from "../src/session-service.js";
 
-function sessionService(
-	store: DirectoryConfigStore,
-	factory: () => Promise<PiSession>,
-) {
+function sessionService(store: ConfigStore, factory: () => Promise<PiSession>) {
 	return new SessionService(
 		createProfileResources(store),
 		new ProfileActivity(),

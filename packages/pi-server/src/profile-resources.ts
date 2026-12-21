@@ -1,6 +1,5 @@
-import { mkdir } from "node:fs/promises";
 import type { Profile } from "@home-pi/pi-runtime";
-import type { DirectoryConfigStore } from "./config-store.js";
+import type { ConfigStore } from "./config-store/index.js";
 
 export interface ProfileResources {
 	resolve(
@@ -10,23 +9,15 @@ export interface ProfileResources {
 }
 
 export function createProfileResources(
-	store: DirectoryConfigStore,
+	store: ConfigStore,
 	sharedCwd?: string,
 ): ProfileResources {
 	return {
 		async resolve(id, { ensureWorkspace = true } = {}) {
-			await store.getProfile(id);
-			const profileDir = store.profileDir(id);
-			const cwd = sharedCwd || store.workspaceDir(id);
-			if (ensureWorkspace && !sharedCwd) {
-				// Profiles created before private workspaces may not have this directory yet.
-				await mkdir(cwd, { mode: 0o700 }).catch(
-					(error: NodeJS.ErrnoException) => {
-						if (error.code !== "EEXIST") throw error;
-					},
-				);
-			}
-			return { profileDir, cwd, sharedDir: store.sharedDir };
+			const profile = await store.resolveProfile(id, {
+				ensureWorkspace: ensureWorkspace && !sharedCwd,
+			});
+			return sharedCwd ? { ...profile, cwd: sharedCwd } : profile;
 		},
 	};
 }

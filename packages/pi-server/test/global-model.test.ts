@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createSession } from "@home-pi/pi-runtime";
-import { DirectoryConfigStore } from "../src/config-store.js";
+import { DirectoryConfigStore } from "../src/config-store/directory.js";
 
 test("shared model defaults fall back below profile and project settings", async () => {
 	const root = await mkdtemp(join(tmpdir(), "pi-global-model-"));

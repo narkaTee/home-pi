@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { createSession } from "@home-pi/pi-runtime";
-import { DirectoryConfigStore } from "../src/config-store.js";
+import { DirectoryConfigStore } from "../src/config-store/directory.js";
 import { createPiServices, createServer } from "../src/index.js";
 
 test("closing the server runs native Pi session shutdown hooks", async (t) => {

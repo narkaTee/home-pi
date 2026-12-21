@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import staticFiles from "@fastify/static";
 import Fastify from "fastify";
 import type { AccessPolicy } from "./access-policy.js";
-import type { ConfigStore } from "./config-store.js";
+import type { ConfigStore } from "./config-store/index.js";
 import { registerFileRoutes } from "./routes-files.js";
 import {
 	type PackageRoutesService,
@@ -19,7 +19,13 @@ import {
 import type { SessionService } from "./session-service.js";
 
 export type { AccessPolicy, Operation } from "./access-policy.js";
-export { type ConfigStore, DirectoryConfigStore } from "./config-store.js";
+export { DirectoryConfigStore } from "./config-store/directory.js";
+export {
+	type ConfigStore,
+	type ProfileMetadata,
+	type ProfileSettings,
+	SettingsConflict,
+} from "./config-store/index.js";
 export { createPiServices } from "./services.js";
 export { closeOnSignals } from "./shutdown.js";
 
@@ -58,7 +64,7 @@ export async function createServer({
 		registerProfileRoutes(app, { profiles, access });
 		registerPackageRoutes(app, { profiles, packages, access });
 	}
-	registerFileRoutes(app, { store, profiles, access });
+	registerFileRoutes(app, { store, access });
 
 	await app.register(staticFiles, { root: resolve(publicDir), prefix: "/" });
 	return app;

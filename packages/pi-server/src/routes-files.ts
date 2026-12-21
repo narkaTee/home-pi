@@ -1,26 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import type { AccessPolicy } from "./access-policy.js";
-import {
-	type ConfigStore,
-	SettingsConflict,
-	settingsRevision,
-} from "./config-store.js";
-import type { ProfileService } from "./profile-service.js";
+import { type ConfigStore, SettingsConflict } from "./config-store/index.js";
 
 export function registerFileRoutes(
 	app: FastifyInstance,
-	{
-		store,
-		profiles,
-		access,
-	}: {
-		store: ConfigStore;
-		profiles?: Pick<
-			ProfileService,
-			"readProfileSettings" | "saveProfileSettings"
-		>;
-		access: AccessPolicy;
-	},
+	{ store, access }: { store: ConfigStore; access: AccessPolicy },
 ) {
 	const authorized = access.authorize;
 	app.get("/api/editor", async (req, reply) =>
@@ -36,11 +20,10 @@ export function registerFileRoutes(
 				return reply.code(403).send({ error: "Editor disabled" });
 
 			try {
-				if (req.params.name === "settings.json" && profiles) {
-					const settings = await profiles.readProfileSettings("default");
-					return reply
-						.header("ETag", settingsRevision(settings))
-						.send(settings);
+				if (req.params.name === "settings.json") {
+					const { settings, revision } =
+						await store.readProfileSettings("default");
+					return reply.header("ETag", revision).send(settings);
 				}
 				return reply
 					.type("application/json")
@@ -58,8 +41,8 @@ export function registerFileRoutes(
 				return reply.code(403).send({ error: "Editor disabled" });
 
 			try {
-				if (req.params.name === "settings.json" && profiles) {
-					const revision = await profiles.saveProfileSettings(
+				if (req.params.name === "settings.json") {
+					const revision = await store.saveProfileSettings(
 						"default",
 						req.body,
 						req.headers["if-match"],

@@ -9,26 +9,20 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
+import {
+	type ConfigStore,
+	type ProfileMetadata,
+	type ProfileSettings,
+	SettingsConflict,
+} from "./index.js";
 
-export interface ConfigStore {
-	read(name: string): Promise<string>;
-	save(name: string, value: unknown): Promise<void>;
-}
-
-export interface ProfileMetadata {
-	id: string;
-	name: string;
-}
-
-export class SettingsConflict extends Error {}
-
-export function settingsRevision(settings: unknown) {
+function settingsRevision(settings: unknown) {
 	return `"${createHash("sha256").update(JSON.stringify(settings)).digest("hex")}"`;
 }
 
 export class DirectoryConfigStore implements ConfigStore {
 	private readonly settingsWrites = new Map<string, Promise<void>>();
-	async withProfileSettings<T>(
+	private async withProfileSettings<T>(
 		id: string,
 		operation: () => Promise<T>,
 	): Promise<T> {
@@ -45,14 +39,6 @@ export class DirectoryConfigStore implements ConfigStore {
 			if (this.settingsWrites.get(id) === done) this.settingsWrites.delete(id);
 		}
 	}
-	async checkRevision(id: string, revision: string | undefined) {
-		const settings = await this.readProfileSettings(id);
-		if (settingsRevision(settings) !== revision)
-			throw new SettingsConflict(
-				"Profile settings changed. Reload before saving or managing packages.",
-			);
-		return settings;
-	}
 	constructor(readonly dir: string) {}
 	get sharedDir() {
 		return join(this.dir, "shared");
@@ -64,6 +50,19 @@ export class DirectoryConfigStore implements ConfigStore {
 	}
 	workspaceDir(id: string) {
 		return join(this.profileDir(id), "workspace");
+	}
+	async resolveProfile(id: string, { ensureWorkspace = true } = {}) {
+		await this.getProfile(id);
+		const cwd = this.workspaceDir(id);
+		if (ensureWorkspace) {
+			// Profiles created before private workspaces may not have this directory yet.
+			await mkdir(cwd, { mode: 0o700 }).catch(
+				(error: NodeJS.ErrnoException) => {
+					if (error.code !== "EEXIST") throw error;
+				},
+			);
+		}
+		return { profileDir: this.profileDir(id), cwd, sharedDir: this.sharedDir };
 	}
 	async init() {
 		await mkdir(this.sharedDir, { recursive: true, mode: 0o700 });
@@ -132,27 +131,43 @@ export class DirectoryConfigStore implements ConfigStore {
 		await this.writeJson(join(this.profileDir(id), "profile.json"), profile);
 		return profile;
 	}
-	async readProfileSettings(id: string) {
+	async readProfileSettings(id: string): Promise<ProfileSettings> {
 		await this.getProfile(id);
-		return JSON.parse(
+		const settings: unknown = JSON.parse(
 			await readFile(join(this.profileDir(id), "settings.json"), "utf8"),
 		);
+		return { settings, revision: settingsRevision(settings) };
 	}
-	async saveProfileSettings(id: string, settings: unknown) {
-		await this.getProfile(id);
-		await this.writeJson(join(this.profileDir(id), "settings.json"), settings);
+	async saveProfileSettings(
+		id: string,
+		settings: unknown,
+		revision: string | undefined,
+	) {
+		return this.withProfileSettings(id, async () => {
+			const current = await this.readProfileSettings(id);
+			if (current.revision !== revision)
+				throw new SettingsConflict(
+					"Profile settings changed. Reload before saving.",
+				);
+			await this.writeJson(
+				join(this.profileDir(id), "settings.json"),
+				settings,
+			);
+			return settingsRevision(settings);
+		});
 	}
 	async deleteProfile(id: string) {
 		if (id === "default") throw new Error("Cannot delete default profile");
-		await this.getProfile(id);
-		await rm(this.profileDir(id), { recursive: true });
+		await this.withProfileSettings(id, async () => {
+			await this.getProfile(id);
+			await rm(this.profileDir(id), { recursive: true });
+		});
 	}
 	private path(name: string) {
 		if (name === "shared-settings.json")
 			return join(this.sharedDir, "settings.json");
 		if (name === "auth.json" || name === "models.json")
 			return join(this.sharedDir, name);
-		if (name === "settings.json") return join(this.profileDir("default"), name);
 		throw new Error("Unknown configuration file");
 	}
 	async read(name: string): Promise<string> {

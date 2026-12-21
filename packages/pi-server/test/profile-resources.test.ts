@@ -3,7 +3,7 @@ import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { DirectoryConfigStore } from "../src/config-store.js";
+import { DirectoryConfigStore } from "../src/config-store/directory.js";
 import { createProfileResources } from "../src/profile-resources.js";
 
 test("resolves private workspaces lazily and respects an explicit shared workspace", async (t) => {

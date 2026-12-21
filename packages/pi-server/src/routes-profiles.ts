@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { AccessPolicy } from "./access-policy.js";
-import { SettingsConflict, settingsRevision } from "./config-store.js";
+import { SettingsConflict } from "./config-store/index.js";
 import { ProfileBusyError } from "./profile-activity.js";
 import type { ProfileService } from "./profile-service.js";
 
@@ -49,8 +49,10 @@ export function registerProfileRoutes(
 			if (!(await authorized(req, "configuration:read")))
 				return reply.code(403).send({ error: "Forbidden" });
 			try {
-				const settings = await profiles.readProfileSettings(req.params.id);
-				return reply.header("ETag", settingsRevision(settings)).send(settings);
+				const { settings, revision } = await profiles.readProfileSettings(
+					req.params.id,
+				);
+				return reply.header("ETag", revision).send(settings);
 			} catch {
 				return reply.code(404).send({ error: "Profile settings unavailable" });
 			}

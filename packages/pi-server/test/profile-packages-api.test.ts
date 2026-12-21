@@ -79,7 +79,8 @@ test("adds and removes workspace packages while still listing and updating both 
 		future: { keep: true },
 		packages: [{ source: profileFixture, skills: [] }],
 	};
-	await store.saveProfileSettings("default", settings);
+	const initial = await store.readProfileSettings("default");
+	await store.saveProfileSettings("default", settings, initial.revision);
 	const app = await createServer({
 		store,
 		...createPiServices(store, { localPackageRoot: root }),

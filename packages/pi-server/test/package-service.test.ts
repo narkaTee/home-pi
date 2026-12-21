@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { PackageRequestError } from "@home-pi/pi-runtime";
-import { DirectoryConfigStore } from "../src/config-store.js";
+import { DirectoryConfigStore } from "../src/config-store/directory.js";
 import { PackageService } from "../src/package-service.js";
 import { ProfileActivity, ProfileBusyError } from "../src/profile-activity.js";
 import { createProfileResources } from "../src/profile-resources.js";

@@ -3,11 +3,8 @@ import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import {
-	DirectoryConfigStore,
-	SettingsConflict,
-	settingsRevision,
-} from "../src/config-store.js";
+import { DirectoryConfigStore } from "../src/config-store/directory.js";
+import { SettingsConflict } from "../src/config-store/index.js";
 import { ProfileActivity, ProfileBusyError } from "../src/profile-activity.js";
 import { ProfileService } from "../src/profile-service.js";
 
@@ -63,15 +60,17 @@ test("settings writes return the new revision and reject stale edits", async (t)
 		closeProfileSessions() {},
 		publishProfileDeleted() {},
 	});
-	const before = settingsRevision(
-		await profiles.readProfileSettings("default"),
-	);
+	const { revision } = await profiles.readProfileSettings("default");
 	const value = { defaultTools: [], future: { preserve: true } };
-	const after = await profiles.saveProfileSettings("default", value, before);
-	assert.equal(after, settingsRevision(value));
-	await assert.rejects(
-		profiles.saveProfileSettings("default", {}, before),
-		SettingsConflict,
-	);
-	assert.deepEqual(await profiles.readProfileSettings("default"), value);
+	const saved = profiles.saveProfileSettings("default", value, revision);
+	const stale = profiles.saveProfileSettings("default", {}, revision);
+	const [after] = await Promise.all([
+		saved,
+		assert.rejects(stale, SettingsConflict),
+	]);
+	assert.notEqual(after, revision);
+	assert.deepEqual(await profiles.readProfileSettings("default"), {
+		settings: value,
+		revision: after,
+	});
 });
