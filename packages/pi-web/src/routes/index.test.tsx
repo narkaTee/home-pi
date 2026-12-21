@@ -110,16 +110,17 @@ beforeEach(() => {
 			if (path.endsWith("/packages")) return reply([]);
 			if (path.endsWith("/packages/install")) {
 				const { source } = JSON.parse(String(init?.body));
-				return reply(
-					{
-						settings: { defaultTools: [], unknown: "keep", packages: [source] },
-						packages: [
-							{ source, scope: "profile", filtered: false, installed: true },
-						],
-					},
-					200,
-					{ ETag: '"installed"' },
-				);
+				return reply({
+					packages: [
+						{
+							source: "npm:profile-package",
+							scope: "profile",
+							filtered: false,
+							installed: true,
+						},
+						{ source, scope: "workspace", filtered: false, installed: true },
+					],
+				});
 			}
 			if (path.endsWith("/settings"))
 				return reply({ defaultTools: [], unknown: "keep" }, 200, {
@@ -423,37 +424,48 @@ test("switching editor modes does not mark a profile dirty", async () => {
 	expect(confirm).not.toHaveBeenCalled();
 });
 
-test("package install requires a clean draft and refreshes the JSON snapshot", async () => {
+test("workspace package install preserves the profile JSON draft and revision", async () => {
 	window.location.hash = "#/settings";
 	render(() => <App />);
 	vi.spyOn(window, "confirm").mockReturnValue(true);
-	const name = await screen.findByLabelText("Name");
-	const source = screen.getByLabelText("Package source");
-	const install = screen.getByRole("button", { name: "Install package" });
-	fireEvent.input(source, { target: { value: "npm:@example/package" } });
-	fireEvent.input(name, { target: { value: "Unsaved" } });
-	flush();
-	expect(install).toBeDisabled();
-	fireEvent.input(name, { target: { value: "Default" } });
-	flush();
-	fireEvent.click(install);
-	await screen.findByText("npm:@example/package");
-	const call = calls.find(({ path }) => path.endsWith("/packages/install"));
-	expect(new Headers(call?.init?.headers).get("If-Match")).toBe('"initial"');
-	fireEvent.click(screen.getByRole("button", { name: "JSON" }));
+	fireEvent.click(await screen.findByRole("button", { name: "JSON" }));
 	const json = (await screen.findByLabelText(
 		"Pi settings.json",
 	)) as HTMLTextAreaElement;
-	expect(JSON.parse(json.value).packages).toEqual(["npm:@example/package"]);
-	fireEvent.input(json, {
-		target: { value: json.value.replace('"keep"', '"edited"') },
-	});
+	const draft = json.value.replace('"keep"', '"edited"');
+	fireEvent.input(json, { target: { value: draft } });
+	const source = screen.getByLabelText("Package source");
+	fireEvent.input(source, { target: { value: "npm:@example/package" } });
 	flush();
+	fireEvent.click(screen.getByRole("button", { name: "Install package" }));
+	await screen.findByText("npm:@example/package");
+	const call = calls.find(({ path }) => path.endsWith("/packages/install"));
+	expect(JSON.parse(String(call?.init?.body))).toEqual({
+		source: "npm:@example/package",
+	});
+	expect(new Headers(call?.init?.headers).has("If-Match")).toBe(false);
+	expect(json.value).toBe(draft);
+	expect(screen.queryByLabelText("Install scope")).not.toBeInTheDocument();
+	expect(
+		screen.getByRole("button", {
+			name: "Remove npm:@example/package (workspace)",
+		}),
+	).toBeEnabled();
+	expect(
+		screen.getByRole("button", {
+			name: "Update npm:profile-package (profile)",
+		}),
+	).toBeEnabled();
+	expect(
+		screen.queryByRole("button", {
+			name: "Remove npm:profile-package (profile)",
+		}),
+	).not.toBeInTheDocument();
 	const editor = within(screen.getByRole("form", { name: "Profile editor" }));
 	fireEvent.click(editor.getByRole("button", { name: "Save" }));
 	await screen.findByText("Saved. Changes apply to new sessions.");
 	const save = calls.find(({ init }) => init?.method === "PUT");
-	expect(new Headers(save?.init?.headers).get("If-Match")).toBe('"installed"');
+	expect(new Headers(save?.init?.headers).get("If-Match")).toBe('"initial"');
 });
 
 test("shared settings load automatically and protect unsaved changes", async () => {

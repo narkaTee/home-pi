@@ -24,11 +24,6 @@ export function createPiServices(
 	return {
 		sessions,
 		profiles: new ProfileService(store, activity, sessions),
-		packages: new PackageService(
-			store,
-			resources,
-			activity,
-			options.localPackageRoot,
-		),
+		packages: new PackageService(resources, activity, options.localPackageRoot),
 	};
 }

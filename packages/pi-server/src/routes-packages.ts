@@ -1,7 +1,6 @@
 import { PackageRequestError } from "@home-pi/pi-runtime";
 import type { FastifyInstance } from "fastify";
 import type { AccessPolicy } from "./access-policy.js";
-import { SettingsConflict, settingsRevision } from "./config-store.js";
 import type { PackageService } from "./package-service.js";
 import { ProfileBusyError } from "./profile-activity.js";
 import type { ProfileService } from "./profile-service.js";
@@ -60,9 +59,13 @@ export function registerPackageRoutes(
 			return reply.code(403).send({ error: "Forbidden" });
 		if (action !== "install" && action !== "update" && action !== "remove")
 			return reply.code(404).send({ error: "Unknown package action" });
-		const scope = req.body?.scope ?? "profile";
-		if (scope !== "profile" && scope !== "workspace")
+		const scope = req.body?.scope;
+		if (scope !== undefined && scope !== "profile" && scope !== "workspace")
 			return reply.code(400).send({ error: "Unknown package scope" });
+		if (action !== "update" && scope === "profile")
+			return reply.code(400).send({
+				error: "Packages can only be installed or removed in the workspace.",
+			});
 		const source =
 			typeof req.body?.source === "string" ? req.body.source.trim() : "";
 		if (!source || source.length > 2048 || /[\r\n\0]/.test(source))
@@ -77,34 +80,19 @@ export function registerPackageRoutes(
 		if (!packages)
 			return reply.code(503).send({ error: "Package management unavailable" });
 		try {
-			const result = await packages.changePackage(
-				id,
-				action,
-				source,
-				req.headers["if-match"],
-				scope,
-			);
-			return reply
-				.header("ETag", settingsRevision(result.settings))
-				.send(result);
+			return await packages.changePackage(id, action, source);
 		} catch (error) {
-			if (error instanceof SettingsConflict)
-				return reply.code(412).send({ error: error.message });
 			if (error instanceof PackageRequestError)
 				return reply.code(400).send({ error: error.message });
 			if (error instanceof ProfileBusyError)
-				return reply
-					.code(409)
-					.send({
-						error:
-							"The profile is busy. Wait for its current operation or turn to finish.",
-					});
-			// Package command output is untrusted and may contain deployment credentials.
-			return reply
-				.code(502)
-				.send({
-					error: `Package ${action} failed. Check the package source, credentials and server package tooling.`,
+				return reply.code(409).send({
+					error:
+						"The profile is busy. Wait for its current operation or turn to finish.",
 				});
+			// Package command output is untrusted and may contain deployment credentials.
+			return reply.code(502).send({
+				error: `Package ${action} failed. Check the package source, credentials and server package tooling.`,
+			});
 		}
 	});
 }

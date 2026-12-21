@@ -1,16 +1,12 @@
 import { createSignal, For, Show } from "solid-js";
-import type {
-	createProfileEditor,
-	PackageScope,
-} from "../profile-editor-state";
+import type { createProfileEditor } from "../profile-editor-state";
 
 export default function ProfilePackages(props: {
 	state: ReturnType<typeof createProfileEditor>;
 }) {
 	const state = props.state;
 	const [source, setSource] = createSignal("");
-	const [scope, setScope] = createSignal<PackageScope>("profile");
-	const disabled = () => state.busy() || state.dirty();
+	const disabled = state.busy;
 	return (
 		<section class="profile-packages" aria-labelledby="profile-packages-title">
 			<h3 id="profile-packages-title">Packages</h3>
@@ -23,9 +19,10 @@ export default function ProfilePackages(props: {
 					Browse the Pi package gallery
 				</a>
 			</p>
-			<Show when={state.dirty()}>
-				<p>Save or discard profile edits before managing packages.</p>
-			</Show>
+			<p>
+				Install and remove packages in the workspace. Packages declared in the
+				profile can be updated here, or added and removed in the profile JSON.
+			</p>
 			<form
 				onSubmit={async (event) => {
 					event.preventDefault();
@@ -35,8 +32,7 @@ export default function ProfilePackages(props: {
 							"Install this package and trust it to run on the server?",
 						)
 					) {
-						if (await state.changePackage("install", source(), scope()))
-							setSource("");
+						if (await state.changePackage("install", source())) setSource("");
 					}
 				}}
 			>
@@ -51,30 +47,14 @@ export default function ProfilePackages(props: {
 					value={source()}
 					onInput={(event) => setSource(event.currentTarget.value)}
 				/>
-				<label for="package-scope">Install scope</label>
-				<select
-					id="package-scope"
-					value={scope()}
-					disabled={disabled()}
-					onChange={(event) =>
-						setScope(
-							event.currentTarget.value === "workspace"
-								? "workspace"
-								: "profile",
-						)
-					}
-				>
-					<option value="profile">Profile</option>
-					<option value="workspace">Workspace (.pi)</option>
-				</select>
 				<div class="actions">
 					<button
 						type="button"
 						class="secondary"
 						disabled={state.busy()}
-						onClick={state.reload}
+						onClick={state.reloadPackages}
 					>
-						Reload profile
+						Reload packages
 					</button>
 					<button type="submit" disabled={disabled() || !source().trim()}>
 						Install package
@@ -110,22 +90,24 @@ export default function ProfilePackages(props: {
 							>
 								Update
 							</button>
-							<button
-								type="button"
-								class="secondary"
-								disabled={disabled()}
-								aria-label={`Remove ${pkg.source} (${pkg.scope})`}
-								onClick={() => {
-									if (
-										window.confirm(
-											`Remove ${pkg.source} from the ${pkg.scope} settings?`,
+							<Show when={pkg.scope === "workspace"}>
+								<button
+									type="button"
+									class="secondary"
+									disabled={disabled()}
+									aria-label={`Remove ${pkg.source} (${pkg.scope})`}
+									onClick={() => {
+										if (
+											window.confirm(
+												`Remove ${pkg.source} from the workspace settings?`,
+											)
 										)
-									)
-										void state.changePackage("remove", pkg.source, pkg.scope);
-								}}
-							>
-								Remove
-							</button>
+											void state.changePackage("remove", pkg.source);
+									}}
+								>
+									Remove
+								</button>
+							</Show>
 						</div>
 					</div>
 				)}

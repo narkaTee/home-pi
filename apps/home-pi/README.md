@@ -21,7 +21,7 @@ Each profile runs Pi from its own persistent `profiles/<id>/workspace/` director
 
 ## Profile packages
 
-Open **Settings**, select a profile, and use **Packages** to install, update, or remove native Pi packages. For example, install `npm:@narkatee/pi-web-tools` or `git:github.com/narkaTee/pi-web-tools`. Install and remove packages in either the profile's `settings.json` or the workspace's `.pi/settings.json`. The latter is not edited by the profile JSON tab. An update follows native Pi behavior and checks for matching packages in both scopes. Start a fresh session to load changed packages. Only install trusted packages: their code can access server credentials and anything the server can access.
+Open **Settings**, select a profile, and use **Packages** to install, update, or remove native Pi packages. For example, install `npm:@narkatee/pi-web-tools` or `git:github.com/narkaTee/pi-web-tools`. The panel installs and removes packages in the workspace's `.pi/settings.json`, not in the profile JSON. It also lists packages declared in the profile's `settings.json`. Edit that JSON directly to add or remove a profile declaration. An update follows native Pi behavior and checks for matching packages in both scopes. Start a fresh session to load changed packages. Only install trusted packages: their code can access server credentials and anything the server can access.
 
 For `pi-web-tools`, set **Brave Search API key** (`brave_search_api_key`) in the add-on configuration and restart to enable `web_search`. A directly supplied `BRAVE_SEARCH_API_KEY` environment variable takes precedence. `web_fetch` does not need the key. The key is process-wide, not scoped to the profile, and is not exposed through the profile editor.
 

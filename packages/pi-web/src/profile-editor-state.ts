@@ -10,13 +10,12 @@ import {
 import { useAppContext } from "./app-context";
 
 type Settings = Record<string, unknown>;
-export type PackageAction = "install" | "update" | "remove";
-export type PackageScope = "profile" | "workspace";
+type PackageAction = "install" | "update" | "remove";
 export type ProfilePackage = {
 	source: string;
 	filtered: boolean;
 	installed: boolean;
-	scope: PackageScope;
+	scope: "profile" | "workspace";
 };
 const profilePath = (id: string) => `api/profiles/${encodeURIComponent(id)}`;
 const formatSettings = (settings: Settings) =>
@@ -186,13 +185,19 @@ export function createProfileEditor() {
 			setBusy(false);
 		}
 	}
-	async function changePackage(
-		action: PackageAction,
-		source: string,
-		scope?: PackageScope,
-	) {
+	async function reloadPackages() {
 		const currentId = id();
-		if (!currentId || dirty() || busy() || !source.trim()) return false;
+		if (!currentId || busy()) return;
+		setBusy(true);
+		try {
+			await loadPackages(currentId);
+		} finally {
+			setBusy(false);
+		}
+	}
+	async function changePackage(action: PackageAction, source: string) {
+		const currentId = id();
+		if (!currentId || busy() || !source.trim()) return false;
 		setBusy(true);
 		setPackageError(false);
 		setPackageStatus(
@@ -201,15 +206,11 @@ export function createProfileEditor() {
 			],
 		);
 		try {
-			const result = await apiResult<{
-				settings: Settings;
-				packages: ProfilePackage[];
-			}>(
+			const result = await api<{ packages: ProfilePackage[] }>(
 				`${profilePath(currentId)}/packages/${action}`,
-				revisionOptions("POST", { source, scope }),
+				jsonOptions("POST", { source }),
 			);
-			setSnapshot(result.value.settings, result.revision);
-			setPackages(result.value.packages);
+			setPackages(result.packages);
 			setPackageStatus(
 				"Done. Start a fresh session to use the updated packages.",
 			);
@@ -258,6 +259,7 @@ export function createProfileEditor() {
 		packageStatus,
 		packageError,
 		changePackage,
+		reloadPackages,
 		reload,
 		select: (nextId: string) => select(nextId, profiles()),
 		create,
