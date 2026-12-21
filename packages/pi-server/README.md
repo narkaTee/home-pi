@@ -1,7 +1,125 @@
-# @home-pi/pi-server
+# pi-server
 
-Provides profile and session management and an API for clients. It owns server-level lifecycle and delegates Pi session creation and operation to `pi-runtime`. Its storage, access-control and transport boundaries are independent of Home Assistant.
+`@home-pi/pi-server` manages profiles and packages over HTTP and runs Pi sessions over WebSocket. It can serve a prebuilt frontend from a caller-supplied directory. It owns session lifecycle and coordinates profile operations. [pi-runtime](../pi-runtime/README.md) creates and configures the native Pi sessions. The server does not depend on Home Assistant.
 
-`createPiServices` wires up the session, profile, and package services. `ProfileActivity` coordinates operations across them without owning session or configuration state. HTTP and WebSocket routes receive only the services they use. Route registration lives in `src/routes-*.ts`; `src/index.ts` assembles the server.
+## Start a server
 
-Keep unit tests in `test/<source-name>.test.ts`, for example `test/profile-activity.test.ts` for `src/profile-activity.ts`. Name integration tests for the boundary they exercise, for example `test/profile-packages-api.test.ts`.
+```ts
+import {
+  closeOnSignals,
+  createPiServices,
+  createServer,
+  DirectoryConfigStore,
+  type AccessPolicy,
+} from "@home-pi/pi-server";
+import { publicDir } from "@home-pi/pi-web";
+
+const store = new DirectoryConfigStore("./pi-data");
+await store.init();
+
+// Allow all requests for trusted local development only.
+const access: AccessPolicy = {
+  allowRequest: () => true,
+  authorize: () => true,
+  authorizeWebSocket: () => true,
+};
+
+const app = await createServer({
+  store,
+  ...createPiServices(store),
+  publicDir,
+  access,
+});
+
+closeOnSignals(app);
+await app.listen({ host: "127.0.0.1", port: 8099 });
+```
+
+## Configure profiles
+
+A profile is a normal Pi agent directory paired with a workspace. You can manage native Pi files such as `settings.json`, `SYSTEM.md`, `extensions/`, and workspace `.pi/` configuration with an editor or configuration management tool. You don't need the server API or web UI to edit those files. The server manages the profile's ID and name in `profile.json`.
+
+`store.init()` creates the `default` profile. Each profile gets a private workspace and its own session history:
+
+```text
+pi-data/
+  shared/
+    auth.json                 # Pi credentials, if using stored credentials
+    models.json               # Optional custom providers and models
+    settings.json             # Optional shared model defaults
+  profiles/
+    default/
+      profile.json            # Server-managed profile ID and name
+      settings.json           # Native Pi settings
+      workspace/              # Pi's working directory
+        .pi/settings.json     # Optional workspace settings and packages
+      sessions/               # Pi's saved session history
+```
+
+Put Pi credentials in `shared/auth.json` or configure the provider's environment variable. Use `shared/settings.json` for `defaultProvider` and `defaultModel` fallback values. See [pi-runtime configuration](../pi-runtime/README.md#configure-the-profiles) for examples. The server starts new profiles with `"defaultTools": []`. Pi trusts the workspace and can load its resources and extensions. A private workspace is not a sandbox. File changes apply to new sessions.
+
+## API
+
+### Profiles and settings
+
+The server lists profiles at `GET /api/profiles`. Create a profile to get its generated ID:
+
+```http
+POST /api/profiles
+Content-Type: application/json
+
+{"name":"Kitchen"}
+```
+
+Use `/api/profiles/:id` to read, rename (`PUT`), or delete it (`DELETE`). The `default` profile cannot be deleted.
+
+Settings writes replace the whole JSON document. Read the current settings first:
+
+```http
+GET /api/profiles/default/settings
+```
+
+Send the returned `ETag` as `If-Match` along with the updated document. Replace `"REVISION"` with the actual header value:
+
+```http
+PUT /api/profiles/default/settings
+Content-Type: application/json
+If-Match: "REVISION"
+
+{"defaultTools":["read"]}
+```
+
+If the settings changed since the read, the server returns `412 Precondition Failed`. Reload before retrying. `/api/files/settings.json` is an alias for the default profile's settings and uses the same revision. `/api/files/auth.json`, `/api/files/models.json`, and `/api/files/shared-settings.json` address the shared configuration files.
+
+### Packages
+
+`GET /api/profiles/:id/packages` lists configured packages from both profile and workspace settings. The server installs and removes packages only in the workspace's `.pi/settings.json`. Change the profile JSON directly to add or remove a profile declaration. `update` uses Pi's native matching across both scopes without changing the declarations.
+
+```http
+POST /api/profiles/default/packages/install
+Content-Type: application/json
+
+{"source":"npm:@narkatee/pi-web-tools"}
+```
+
+Use the source from the list for `POST .../update` and `POST .../remove`. Package commands return the updated list as `{ packages: [...] }` and do not require a profile settings revision. Server-local paths are disabled unless the host passes `localPackageRoot` to `createPiServices()`. Install only trusted packages and start a fresh session to load package changes.
+
+### Sessions over WebSocket
+
+Connect to `ws://127.0.0.1:8099/api/sessions/ws`. Send JSON commands with a request `id`. The server responds with `{ kind: "response", id, ok, result }` or `{ kind: "response", id, ok: false, error }`. Session events arrive separately with `kind: "event"`.
+
+Send `watch` to list sessions for a profile and receive changes to the list. Send `create` to start a new session and get its ID:
+
+```jsonl
+{"id":"1","op":"watch","profileId":"default"}
+{"id":"2","op":"create","profileId":"default"}
+```
+
+Use the returned session ID, or an existing ID from `watch`. Send `attach` first and wait for its response, which includes the saved messages. Then send a turn:
+
+```jsonl
+{"id":"3","op":"attach","profileId":"default","sessionId":"SESSION_ID"}
+{"id":"4","op":"turn","profileId":"default","sessionId":"SESSION_ID","text":"What can you help me with?"}
+```
+
+An accepted `turn` response does not mean the model has finished. Read `session_event` frames for native Pi events and `turn_finished` for the outcome. Use `abort` to stop a turn, `detach` to stop receiving the session's events, or `delete` to remove its saved history.
