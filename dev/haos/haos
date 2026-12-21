@@ -122,6 +122,24 @@ ha_ready() {
   curl -fsS --max-time 3 "http://127.0.0.1:$PORT/api/onboarding" || token_ready
 }
 
+demo_ready() {
+  curl -fsS --max-time 3 -H "Authorization: Bearer $(<"$DIR/api-token")" "http://127.0.0.1:$PORT/api/config" |
+    node -e 'let s = ""; process.stdin.on("data", c => s += c); process.stdin.on("end", () => { try { process.exit(JSON.parse(s).components.includes("demo") ? 0 : 1); } catch { process.exit(1); } });'
+}
+
+configure_demo() {
+  echo 'Configuring Home Assistant demo entities...'
+  vm_ssh 'set -eu
+    config=/mnt/data/supervisor/homeassistant/configuration.yaml
+    test -f "$config"
+    if ! grep -Eq "^demo:([[:space:]]|$)" "$config"; then
+      printf "\n# Dummy entities for home-pi development\ndemo:\n" >> "$config"
+    fi'
+  vm_ssh 'ha core check'
+  vm_ssh 'ha core restart'
+  wait_for 'Home Assistant demo integration' demo_ready
+}
+
 wait_for() {
   local name=$1
   shift
@@ -139,6 +157,7 @@ wait_for() {
 
 setup() {
   if [[ -f "$DIR/frozen" ]]; then
+    [[ -f "$DIR/demo-prepared" ]] || { echo 'This VM predates demo provisioning. Recreate it as described in dev/haos/README.md.' >&2; exit 1; }
     echo 'Preparation already complete.'
     if ! vm_running; then start_vm working; fi
     return
@@ -157,6 +176,7 @@ setup() {
   fi
 
   token_ready >/dev/null || { echo 'API token verification failed.' >&2; exit 1; }
+  configure_demo
   stop_vm
   for ((i=0; i<90; i++)); do if ! vm_running; then break; fi; sleep 2; done
   require_stopped
@@ -164,7 +184,7 @@ setup() {
   [[ ! -e "$DIR/working.qcow2" ]] || { echo 'Working image already exists.' >&2; exit 1; }
   chmod 400 "$DIR/prepared.qcow2"
   qemu-img create -f qcow2 -F qcow2 -b "$DIR/prepared.qcow2" "$DIR/working.qcow2"
-  touch "$DIR/frozen"
+  touch "$DIR/demo-prepared" "$DIR/frozen"
   start_vm working
   echo 'Setup complete. The working VM is starting.'
 }
@@ -172,6 +192,7 @@ setup() {
 reset_vm() {
   require_stopped
   [[ -f "$DIR/frozen" && -f "$DIR/working.qcow2" ]] || { echo 'No working image.' >&2; exit 1; }
+  [[ -f "$DIR/demo-prepared" ]] || { echo 'This VM predates demo provisioning. Recreate it as described in dev/haos/README.md.' >&2; exit 1; }
   echo 'Deleting working VM data, including credentials.'
   rm "$DIR/working.qcow2"
   qemu-img create -f qcow2 -F qcow2 -b "$DIR/prepared.qcow2" "$DIR/working.qcow2"
