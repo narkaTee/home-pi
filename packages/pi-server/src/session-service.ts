@@ -197,9 +197,9 @@ export class SessionService {
 	private async load(profileId: string, options?: { sessionId: string }) {
 		if (this.sessions.size >= 100) throw new Error("SESSION_LIMIT");
 		const task = (async () => {
-			const resources = await this.profiles.resolve(profileId);
+			const profile = await this.profiles.resolve(profileId);
 			this.requireOpen();
-			const session = await this.sessionFactory(resources, options);
+			const session = await this.sessionFactory(profile, options);
 			return this.register(
 				`${profileId}:${options?.sessionId ?? session.sessionId}`,
 				profileId,
@@ -230,9 +230,10 @@ export class SessionService {
 	}
 
 	async listSessions(profileId: string) {
-		const persisted = await listSessions({
-			profileDir: await this.profiles.directory(profileId),
+		const profile = await this.profiles.resolve(profileId, {
+			ensureWorkspace: false,
 		});
+		const persisted = await listSessions(profile);
 		const result = new Map(
 			persisted.map((item) => [
 				item.id,

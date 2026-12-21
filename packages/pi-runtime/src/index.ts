@@ -7,19 +7,15 @@ import {
 	SessionManager,
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
+import type { Profile } from "./profile.js";
 
+export type { Profile } from "./profile.js";
 export {
 	type PackageAction,
 	PackageRequestError,
 	type PackageScope,
 	profilePackageManager,
 } from "./profile-packages.js";
-
-export interface RuntimeResources {
-	profileDir: string;
-	sharedDir: string;
-	cwd: string;
-}
 
 export type PiSession = Awaited<
 	ReturnType<typeof createAgentSession>
@@ -57,32 +53,27 @@ async function sharedModelDefaults(sharedDir: string) {
 }
 
 /** Lists Pi sessions stored under a profile without loading their runtimes. */
-export async function listSessions(
-	resources: Pick<RuntimeResources, "profileDir">,
-) {
-	const sessionDir = join(resources.profileDir, "sessions");
+export async function listSessions(profile: Profile) {
+	const sessionDir = join(profile.profileDir, "sessions");
 	// The profile directory already scopes history. Keep sessions visible
 	// after moving from the old shared cwd to a private workspace.
 	return SessionManager.listAll(sessionDir);
 }
 
-export async function findSessionPath(
-	resources: Pick<RuntimeResources, "profileDir" | "cwd">,
-	sessionId: string,
-) {
-	const sessionDir = join(resources.profileDir, "sessions");
+export async function findSessionPath(profile: Profile, sessionId: string) {
+	const sessionDir = join(profile.profileDir, "sessions");
 	return (
-		SessionManager.findById(resources.cwd, sessionId, sessionDir) ??
-		(await listSessions(resources)).find((session) => session.id === sessionId)
+		SessionManager.findById(profile.cwd, sessionId, sessionDir) ??
+		(await listSessions(profile)).find((session) => session.id === sessionId)
 			?.path
 	);
 }
 
 export async function createSession(
-	resources: RuntimeResources,
+	profile: Profile,
 	options: { sessionId?: string } = {},
 ): Promise<PiSession> {
-	const { profileDir, sharedDir, cwd } = resources;
+	const { profileDir, sharedDir, cwd } = profile;
 	const defaults = await sharedModelDefaults(sharedDir);
 	const modelRuntime = await ModelRuntime.create({
 		authPath: join(sharedDir, "auth.json"),
@@ -120,7 +111,7 @@ export async function createSession(
 	await mkdir(sessionDir, { recursive: true, mode: 0o700 });
 	let sessionManager: SessionManager;
 	if (options.sessionId) {
-		const path = await findSessionPath(resources, options.sessionId);
+		const path = await findSessionPath(profile, options.sessionId);
 		if (!path) throw new Error("SESSION_LOST");
 		sessionManager = SessionManager.open(path, sessionDir, cwd);
 	} else sessionManager = SessionManager.create(cwd, sessionDir);

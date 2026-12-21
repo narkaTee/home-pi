@@ -1,26 +1,24 @@
 import { mkdir } from "node:fs/promises";
-import type { RuntimeResources } from "@home-pi/pi-runtime";
+import type { Profile } from "@home-pi/pi-runtime";
 import type { DirectoryConfigStore } from "./config-store.js";
 
 export interface ProfileResources {
-	directory(id: string): Promise<string>;
-	resolve(id: string): Promise<RuntimeResources>;
+	resolve(
+		id: string,
+		options?: { ensureWorkspace?: boolean },
+	): Promise<Profile>;
 }
 
 export function createProfileResources(
 	store: DirectoryConfigStore,
 	sharedCwd?: string,
 ): ProfileResources {
-	async function directory(id: string) {
-		await store.getProfile(id);
-		return store.profileDir(id);
-	}
 	return {
-		directory,
-		async resolve(id) {
-			const profileDir = await directory(id);
+		async resolve(id, { ensureWorkspace = true } = {}) {
+			await store.getProfile(id);
+			const profileDir = store.profileDir(id);
 			const cwd = sharedCwd || store.workspaceDir(id);
-			if (!sharedCwd) {
+			if (ensureWorkspace && !sharedCwd) {
 				// Profiles created before private workspaces may not have this directory yet.
 				await mkdir(cwd, { mode: 0o700 }).catch(
 					(error: NodeJS.ErrnoException) => {

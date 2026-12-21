@@ -5,6 +5,7 @@ import {
 	DefaultPackageManager,
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
+import type { Profile } from "./profile.js";
 
 export type PackageAction = "install" | "update" | "remove";
 export type PackageScope = "profile" | "workspace";
@@ -20,11 +21,8 @@ const resolveLocal = (base: string, source: string) =>
 			? resolve(homedir(), source.slice(2))
 			: resolve(base, source);
 
-export function profilePackageManager(
-	cwd: string,
-	profileDir: string,
-	localRoot?: string,
-) {
+export function profilePackageManager(profile: Profile, localRoot?: string) {
+	const { cwd, profileDir } = profile;
 	const settingsManager = SettingsManager.create(cwd, profileDir, {
 		projectTrusted: true,
 	});

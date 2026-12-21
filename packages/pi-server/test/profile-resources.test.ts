@@ -15,13 +15,17 @@ test("resolves private workspaces lazily and respects an explicit shared workspa
 	await rm(store.workspaceDir("old"), { recursive: true });
 	const profiles = createProfileResources(store);
 	await assert.rejects(profiles.resolve("missing"), { code: "ENOENT" });
-	assert.equal(await profiles.directory("old"), store.profileDir("old"));
-	await assert.rejects(stat(store.workspaceDir("old")), { code: "ENOENT" });
-	assert.deepEqual(await profiles.resolve("old"), {
+	const expected = {
 		profileDir: store.profileDir("old"),
 		cwd: store.workspaceDir("old"),
 		sharedDir: store.sharedDir,
-	});
+	};
+	assert.deepEqual(
+		await profiles.resolve("old", { ensureWorkspace: false }),
+		expected,
+	);
+	await assert.rejects(stat(store.workspaceDir("old")), { code: "ENOENT" });
+	assert.deepEqual(await profiles.resolve("old"), expected);
 	assert.ok((await stat(store.workspaceDir("old"))).isDirectory());
 	const shared = createProfileResources(store, root);
 	assert.equal((await shared.resolve("old")).cwd, root);

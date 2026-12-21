@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { PiSession, RuntimeResources } from "@home-pi/pi-runtime";
+import type { PiSession, Profile } from "@home-pi/pi-runtime";
 import { DirectoryConfigStore } from "../src/config-store.js";
 import { ProfileActivity } from "../src/profile-activity.js";
 import { createProfileResources } from "../src/profile-resources.js";
@@ -22,15 +22,13 @@ function sessionService(
 
 test("loaded sessions are scoped to a profile even when Pi IDs match", async () => {
 	const loaded: string[] = [];
-	const resources = (id: string): RuntimeResources => ({
-		profileDir: `/profiles/${id}`,
-		cwd: `/profiles/${id}/workspace`,
-		sharedDir: "/shared",
-	});
 	const service = new SessionService(
 		{
-			directory: async (id) => resources(id).profileDir,
-			resolve: async (id) => resources(id),
+			resolve: async (id): Promise<Profile> => ({
+				profileDir: `/profiles/${id}`,
+				cwd: `/profiles/${id}/workspace`,
+				sharedDir: "/shared",
+			}),
 		},
 		new ProfileActivity(),
 		async (profile) => {

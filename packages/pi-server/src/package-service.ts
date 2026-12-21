@@ -10,14 +10,14 @@ import type { ProfileResources } from "./profile-resources.js";
 export class PackageService {
 	constructor(
 		private readonly store: DirectoryConfigStore,
-		private readonly profiles: Pick<ProfileResources, "resolve">,
+		private readonly profiles: ProfileResources,
 		private readonly activity: ProfileActivity,
 		private readonly localRoot?: string,
 	) {}
 
 	private async manager(id: string) {
-		const { cwd, profileDir } = await this.profiles.resolve(id);
-		return profilePackageManager(cwd, profileDir, this.localRoot);
+		const profile = await this.profiles.resolve(id);
+		return profilePackageManager(profile, this.localRoot);
 	}
 
 	async listPackages(id: string) {
