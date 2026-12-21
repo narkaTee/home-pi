@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
 import { test } from "node:test";
 import {
 	type ConfigStore,
@@ -75,7 +74,6 @@ test("server and profile services use the supplied store and its revision tokens
 	const app = await createServer({
 		store,
 		...createPiServices(store),
-		publicDir: resolve("packages/pi-web/dist/client"),
 		access: { allowRequest: () => true, authorize: () => true },
 	});
 	t.after(() => app.close());

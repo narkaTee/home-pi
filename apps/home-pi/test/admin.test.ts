@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
 import { createServer, DirectoryConfigStore } from "@home-pi/pi-server";
 import { createAccess } from "../src/access.js";
@@ -12,7 +12,6 @@ test("editor requires verified administrator and fails closed", async () => {
 	await store.init();
 	const app = await createServer({
 		store,
-		publicDir: resolve("packages/pi-web/dist/client"),
 		access: createAccess(false, async (id) => {
 			if (id === "error") throw Error("offline");
 			return id === "admin";

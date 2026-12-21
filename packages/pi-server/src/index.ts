@@ -1,5 +1,3 @@
-import { resolve } from "node:path";
-import staticFiles from "@fastify/static";
 import Fastify from "fastify";
 import type { AccessPolicy } from "./access-policy.js";
 import type { ConfigStore } from "./config-store/index.js";
@@ -33,14 +31,12 @@ export { closeOnSignals } from "./shutdown.js";
 
 export async function createServer({
 	store,
-	publicDir,
 	access,
 	profiles,
 	packages,
 	sessions,
 }: {
 	store: ConfigStore;
-	publicDir: string;
 	access: AccessPolicy;
 	profiles?: ProfileRoutesService;
 	packages?: PackageRoutesService;
@@ -66,6 +62,5 @@ export async function createServer({
 	if (profiles || packages) registerPackageRoutes(app, { packages, access });
 	registerFileRoutes(app, { store, access });
 
-	await app.register(staticFiles, { root: resolve(publicDir), prefix: "/" });
 	return app;
 }

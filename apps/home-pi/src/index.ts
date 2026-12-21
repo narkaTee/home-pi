@@ -5,9 +5,9 @@ import {
 	createServer,
 	DirectoryConfigStore,
 } from "@home-pi/pi-server";
-import { publicDir } from "@home-pi/pi-web";
 import { createAccess } from "./access.js";
 import { createAdminVerifier } from "./admin.js";
+import { registerFrontend } from "./frontend.js";
 
 const standalone = process.env.HOME_PI_STANDALONE === "1";
 if (!standalone && !process.env.BRAVE_SEARCH_API_KEY) {
@@ -35,7 +35,6 @@ const services = createPiServices(store, {
 const app = await createServer({
 	store,
 	...services,
-	publicDir,
 	access: createAccess(
 		standalone,
 		createAdminVerifier(process.env.SUPERVISOR_TOKEN),
@@ -44,6 +43,7 @@ const app = await createServer({
 			.filter(Boolean),
 	),
 });
+await registerFrontend(app);
 
 closeOnSignals(app);
 await app.listen({

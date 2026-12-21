@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { PiSession } from "@home-pi/pi-runtime";
-import { publicDir } from "@home-pi/pi-web";
 import type { WebSocket } from "ws";
 import {
 	createPiServices,
@@ -83,7 +82,6 @@ test("WebSocket coordinates discovery, attachment and live turns", {
 	const app = await createServer({
 		store,
 		sessions: service,
-		publicDir,
 		access: {
 			allowRequest: () => true,
 			authorizeWebSocket: (req) => req.headers.origin === "http://localhost",

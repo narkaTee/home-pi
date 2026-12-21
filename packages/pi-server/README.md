@@ -1,6 +1,6 @@
 # pi-server
 
-`@home-pi/pi-server` manages profiles and packages over HTTP and runs Pi sessions over WebSocket. It can serve a prebuilt frontend from a caller-supplied directory. It owns session lifecycle and coordinates profile operations. [pi-runtime](../pi-runtime/README.md) creates and configures the native Pi sessions. The server does not depend on Home Assistant.
+`@home-pi/pi-server` manages profiles and packages over HTTP and runs Pi sessions over WebSocket. It owns session lifecycle and coordinates profile operations. [pi-runtime](../pi-runtime/README.md) creates and configures the native Pi sessions. The server does not mount frontend assets. The [standalone app](../../apps/pi-server/src/index.ts) shows how a caller can mount the built frontend on the returned Fastify instance.
 
 ## Start a server
 
@@ -12,7 +12,6 @@ import {
   DirectoryConfigStore,
   type AccessPolicy,
 } from "@home-pi/pi-server";
-import { publicDir } from "@home-pi/pi-web";
 
 const store = new DirectoryConfigStore("./pi-data");
 await store.init();
@@ -27,7 +26,6 @@ const access: AccessPolicy = {
 const app = await createServer({
   store,
   ...createPiServices(store),
-  publicDir,
   access,
 });
 

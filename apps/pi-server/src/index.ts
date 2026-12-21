@@ -1,3 +1,5 @@
+import { resolve } from "node:path";
+import staticFiles from "@fastify/static";
 import {
 	closeOnSignals,
 	createPiServices,
@@ -16,12 +18,14 @@ const services = createPiServices(store, {
 const app = await createServer({
 	store,
 	...services,
-	publicDir: process.env.PI_SERVER_PUBLIC_DIR || publicDir,
 	access: {
 		allowRequest: () => true,
 		authorize: () => true,
 		authorizeWebSocket: () => true,
 	},
+});
+await app.register(staticFiles, {
+	root: resolve(process.env.PI_SERVER_PUBLIC_DIR || publicDir),
 });
 closeOnSignals(app);
 await app.listen({

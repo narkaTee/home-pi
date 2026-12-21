@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
 import type { PiSession } from "@home-pi/pi-runtime";
 import {
@@ -17,7 +17,6 @@ test("profile API manages identities and native settings", async () => {
 	const app = await createServer({
 		store,
 		profiles: createPiServices(store).profiles,
-		publicDir: resolve("packages/pi-web/dist/client"),
 		access: { allowRequest: () => true, authorize: () => true },
 	});
 	try {
@@ -129,7 +128,6 @@ test("profile deletion rejects active turns and notifies session observers", asy
 	const app = await createServer({
 		store,
 		...services,
-		publicDir: resolve("packages/pi-web/dist/client"),
 		access: { allowRequest: () => true, authorize: () => true },
 	});
 	const events: string[] = [];

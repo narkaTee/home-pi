@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { publicDir } from "@home-pi/pi-web";
 import { createServer, type Operation } from "../src/index.js";
 
 test("each API route enforces its declared operation", async () => {
 	const operations: Operation[] = [];
 	const app = await createServer({
 		store: { read: async () => "{}", save: async () => {} },
-		publicDir,
 		access: {
 			allowRequest: () => true,
 			authorize: (_request, operation) => {

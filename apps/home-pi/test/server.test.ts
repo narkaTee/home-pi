@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
 	createPiServices,
@@ -9,17 +9,23 @@ import {
 	DirectoryConfigStore,
 } from "@home-pi/pi-server";
 import { createAccess } from "../src/access.js";
+import { registerFrontend } from "../src/frontend.js";
+
+const frontendHtml = "<!doctype html><title>Home Pi test frontend</title>";
 
 async function setup(standalone: boolean) {
 	const dir = await mkdtemp(join(tmpdir(), "home-pi-"));
-	const store = new DirectoryConfigStore(dir);
+	const store = new DirectoryConfigStore(join(dir, "data"));
 	await store.init();
+	const publicDir = join(dir, "public");
+	await mkdir(publicDir);
+	await writeFile(join(publicDir, "index.html"), frontendHtml);
 	const app = await createServer({
 		store,
-		profiles: createPiServices(store).profiles,
+		...createPiServices(store),
 		access: createAccess(standalone, async (id) => id === "admin"),
-		publicDir: resolve("packages/pi-web/dist/client"),
 	});
+	await registerFrontend(app, publicDir);
 	return {
 		app,
 		store,
@@ -128,5 +134,7 @@ test("configuration reads reject files outside the allowlist", async () =>
 
 test("local server serves the frontend root", async () =>
 	withLocalServer(async (app) => {
-		assert.equal((await app.inject({ url: "/" })).statusCode, 200);
+		const response = await app.inject("/");
+		assert.equal(response.statusCode, 200);
+		assert.equal(response.body, frontendHtml);
 	}));

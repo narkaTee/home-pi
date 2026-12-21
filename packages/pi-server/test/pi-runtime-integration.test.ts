@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
 import { createSession } from "@home-pi/pi-runtime";
 import { DirectoryConfigStore } from "../src/config-store/directory.js";
@@ -30,7 +30,6 @@ test("closing the server runs native Pi session shutdown hooks", async (t) => {
 	const app = await createServer({
 		store,
 		...services,
-		publicDir: resolve("packages/pi-web/dist/client"),
 		access: { allowRequest: () => true, authorize: () => true },
 	});
 	try {

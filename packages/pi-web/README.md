@@ -1,6 +1,6 @@
 # pi-web
 
-The frontend uses Solid 2, TypeScript, Vite and Vitest. Its basic project shape uses file-system routes and produces static assets in `dist/client/`, served by pi-server.
+The frontend uses Solid 2, TypeScript, Vite and Vitest. Its basic project shape uses file-system routes and produces static assets in `dist/client/`. The Home Pi and standalone apps mount those assets alongside the API server.
 
 ```sh
 npm run dev -w @home-pi/pi-web    # Vite development server

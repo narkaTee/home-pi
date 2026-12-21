@@ -8,7 +8,7 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
 import { createSession } from "@home-pi/pi-runtime";
 import {
@@ -24,7 +24,6 @@ test("package routes return 503 when profiles exist but package management is un
 	const app = await createServer({
 		store,
 		profiles: createPiServices(store).profiles,
-		publicDir: resolve("packages/pi-web/dist/client"),
 		access: { allowRequest: () => true, authorize: () => true },
 	});
 	t.after(async () => {
@@ -66,7 +65,6 @@ test("package routes resolve profiles through the package service", async (t) =>
 	const app = await createServer({
 		store,
 		packages: createPiServices(store).packages,
-		publicDir: resolve("packages/pi-web/dist/client"),
 		access: { allowRequest: () => true, authorize: () => true },
 	});
 	t.after(async () => {
@@ -129,7 +127,6 @@ test("adds and removes workspace packages while still listing and updating both 
 	const app = await createServer({
 		store,
 		...createPiServices(store, { localPackageRoot: root }),
-		publicDir: resolve("packages/pi-web/dist/client"),
 		access: {
 			allowRequest: () => true,
 			authorize: (req) => !req.headers["x-test-denied"],
