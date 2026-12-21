@@ -11,7 +11,9 @@ import {
 import { join } from "node:path";
 import {
 	type ConfigStore,
+	InvalidProfileId,
 	type ProfileMetadata,
+	ProfileNotFound,
 	type ProfileSettings,
 	SettingsConflict,
 } from "./index.js";
@@ -45,7 +47,7 @@ export class DirectoryConfigStore implements ConfigStore {
 	}
 	profileDir(id: string) {
 		if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(id))
-			throw new Error("Invalid profile ID");
+			throw new InvalidProfileId();
 		return join(this.dir, "profiles", id);
 	}
 	workspaceDir(id: string) {
@@ -102,9 +104,15 @@ export class DirectoryConfigStore implements ConfigStore {
 		}
 	}
 	async getProfile(id: string): Promise<ProfileMetadata> {
-		const profile = JSON.parse(
-			await readFile(join(this.profileDir(id), "profile.json"), "utf8"),
+		const file = join(this.profileDir(id), "profile.json");
+		const content = await readFile(file, "utf8").catch(
+			(error: NodeJS.ErrnoException) => {
+				if (error.code === "ENOENT")
+					throw new ProfileNotFound({ cause: error });
+				throw error;
+			},
 		);
+		const profile = JSON.parse(content);
 		if (
 			profile.id !== id ||
 			typeof profile.name !== "string" ||

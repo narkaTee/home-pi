@@ -63,6 +63,25 @@ test("profile API manages identities and native settings", async () => {
 			"Renamed",
 		);
 		assert.equal((await app.inject({ url: "/api/profiles" })).json().length, 2);
+		const invalidProfile = "/api/profiles/bad.id";
+		for (const response of [
+			await app.inject(invalidProfile),
+			await app.inject(`${invalidProfile}/settings`),
+			await app.inject({
+				method: "PUT",
+				url: invalidProfile,
+				payload: { name: "Kitchen" },
+			}),
+			await app.inject({
+				method: "PUT",
+				url: `${invalidProfile}/settings`,
+				payload: {},
+			}),
+			await app.inject({ method: "DELETE", url: invalidProfile }),
+		]) {
+			assert.equal(response.statusCode, 400);
+			assert.deepEqual(response.json(), { error: "Invalid profile ID" });
+		}
 		assert.equal(
 			(await app.inject({ method: "DELETE", url: "/api/profiles/default" }))
 				.statusCode,

@@ -43,10 +43,55 @@ test("package routes return 503 when profiles exist but package management is un
 		).statusCode,
 		503,
 	);
-	assert.equal(
-		(await app.inject("/api/profiles/missing/packages")).statusCode,
-		404,
-	);
+});
+
+test("package routes resolve profiles through the package service", async (t) => {
+	const dir = await mkdtemp(join(tmpdir(), "profile-package-lookup-"));
+	const store = new DirectoryConfigStore(dir);
+	await store.init();
+	let lookups = 0;
+	const getProfile = store.getProfile.bind(store);
+	store.getProfile = (id) => {
+		lookups++;
+		return getProfile(id);
+	};
+	const resolveProfile = store.resolveProfile.bind(store);
+	store.resolveProfile = async (id, options) => {
+		if (id === "broken")
+			throw Object.assign(new Error("Workspace unavailable"), {
+				code: "ENOENT",
+			});
+		return resolveProfile(id, options);
+	};
+	const app = await createServer({
+		store,
+		packages: createPiServices(store).packages,
+		publicDir: resolve("packages/pi-web/dist/client"),
+		access: { allowRequest: () => true, authorize: () => true },
+	});
+	t.after(async () => {
+		await app.close();
+		await rm(dir, { recursive: true, force: true });
+	});
+	const list = (id: string) => app.inject(`/api/profiles/${id}/packages`);
+	const install = (id: string) =>
+		app.inject({
+			method: "POST",
+			url: `/api/profiles/${id}/packages/install`,
+			payload: { source: "npm:example" },
+		});
+	assert.equal((await list("default")).statusCode, 200);
+	assert.equal(lookups, 1);
+	for (const response of [await list("missing"), await install("missing")]) {
+		assert.equal(response.statusCode, 404);
+		assert.deepEqual(response.json(), { error: "Profile not found" });
+	}
+	for (const response of [await list("bad.id"), await install("bad.id")]) {
+		assert.equal(response.statusCode, 400);
+		assert.deepEqual(response.json(), { error: "Invalid profile ID" });
+	}
+	assert.equal((await list("broken")).statusCode, 400);
+	assert.equal((await install("broken")).statusCode, 502);
 });
 
 test("adds and removes workspace packages while still listing and updating both scopes", async (t) => {

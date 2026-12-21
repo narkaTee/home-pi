@@ -12,6 +12,18 @@ export interface ProfileSettings {
 
 export class SettingsConflict extends Error {}
 
+export class InvalidProfileId extends Error {
+	constructor() {
+		super("Invalid profile ID");
+	}
+}
+
+export class ProfileNotFound extends Error {
+	constructor(options?: ErrorOptions) {
+		super("Profile not found", options);
+	}
+}
+
 export interface ConfigStore {
 	read(name: string): Promise<string>;
 	save(name: string, value: unknown): Promise<void>;
@@ -20,6 +32,7 @@ export interface ConfigStore {
 	createProfile(name: string): Promise<ProfileMetadata>;
 	updateProfile(id: string, name: string): Promise<ProfileMetadata>;
 	deleteProfile(id: string): Promise<void>;
+	/** Resolve Pi's directories. Throws InvalidProfileId or ProfileNotFound as appropriate. */
 	resolveProfile(
 		id: string,
 		options?: { ensureWorkspace?: boolean },

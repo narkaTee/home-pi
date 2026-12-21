@@ -1,9 +1,9 @@
 import { PackageRequestError } from "@home-pi/pi-runtime";
 import type { FastifyInstance } from "fastify";
 import type { AccessPolicy } from "./access-policy.js";
+import { InvalidProfileId, ProfileNotFound } from "./config-store/index.js";
 import type { PackageService } from "./package-service.js";
 import { ProfileBusyError } from "./profile-activity.js";
-import type { ProfileService } from "./profile-service.js";
 
 export type PackageRoutesService = Pick<
 	PackageService,
@@ -13,14 +13,9 @@ export type PackageRoutesService = Pick<
 export function registerPackageRoutes(
 	app: FastifyInstance,
 	{
-		profiles,
 		packages,
 		access,
-	}: {
-		profiles: Pick<ProfileService, "getProfile">;
-		packages?: PackageRoutesService;
-		access: AccessPolicy;
-	},
+	}: { packages?: PackageRoutesService; access: AccessPolicy },
 ) {
 	const authorized = access.authorize;
 	app.get<{ Params: { id: string } }>(
@@ -29,11 +24,6 @@ export function registerPackageRoutes(
 			const { id } = req.params;
 			if (!(await authorized(req, "configuration:read", { profileId: id })))
 				return reply.code(403).send({ error: "Forbidden" });
-			try {
-				await profiles.getProfile(id);
-			} catch {
-				return reply.code(404).send({ error: "Profile not found" });
-			}
 			if (!packages)
 				return reply
 					.code(503)
@@ -41,11 +31,15 @@ export function registerPackageRoutes(
 			try {
 				return await packages.listPackages(id);
 			} catch (error) {
+				if (error instanceof ProfileNotFound)
+					return reply.code(404).send({ error: error.message });
+				if (
+					error instanceof InvalidProfileId ||
+					error instanceof PackageRequestError
+				)
+					return reply.code(400).send({ error: error.message });
 				return reply.code(400).send({
-					error:
-						error instanceof PackageRequestError
-							? error.message
-							: "Unable to read configured packages. Check the profile JSON.",
+					error: "Unable to read configured packages. Check the profile JSON.",
 				});
 			}
 		},
@@ -72,17 +66,17 @@ export function registerPackageRoutes(
 			return reply
 				.code(400)
 				.send({ error: "Enter a valid Pi package source." });
-		try {
-			await profiles.getProfile(id);
-		} catch {
-			return reply.code(404).send({ error: "Profile not found" });
-		}
 		if (!packages)
 			return reply.code(503).send({ error: "Package management unavailable" });
 		try {
 			return await packages.changePackage(id, action, source);
 		} catch (error) {
-			if (error instanceof PackageRequestError)
+			if (error instanceof ProfileNotFound)
+				return reply.code(404).send({ error: error.message });
+			if (
+				error instanceof InvalidProfileId ||
+				error instanceof PackageRequestError
+			)
 				return reply.code(400).send({ error: error.message });
 			if (error instanceof ProfileBusyError)
 				return reply.code(409).send({

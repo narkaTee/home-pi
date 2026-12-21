@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { AccessPolicy } from "./access-policy.js";
-import { SettingsConflict } from "./config-store/index.js";
+import { InvalidProfileId, SettingsConflict } from "./config-store/index.js";
 import { ProfileBusyError } from "./profile-activity.js";
 import type { ProfileService } from "./profile-service.js";
 
@@ -38,7 +38,9 @@ export function registerProfileRoutes(
 				return reply.code(403).send({ error: "Forbidden" });
 			try {
 				return await profiles.getProfile(req.params.id);
-			} catch {
+			} catch (error) {
+				if (error instanceof InvalidProfileId)
+					return reply.code(400).send({ error: error.message });
 				return reply.code(404).send({ error: "Profile not found" });
 			}
 		},
@@ -53,7 +55,9 @@ export function registerProfileRoutes(
 					req.params.id,
 				);
 				return reply.header("ETag", revision).send(settings);
-			} catch {
+			} catch (error) {
+				if (error instanceof InvalidProfileId)
+					return reply.code(400).send({ error: error.message });
 				return reply.code(404).send({ error: "Profile settings unavailable" });
 			}
 		},
@@ -73,6 +77,8 @@ export function registerProfileRoutes(
 				);
 				return reply.header("ETag", revision).send({ saved: true });
 			} catch (error) {
+				if (error instanceof InvalidProfileId)
+					return reply.code(400).send({ error: error.message });
 				if (error instanceof SettingsConflict)
 					return reply.code(412).send({ error: error.message });
 				return reply.code(404).send({ error: "Profile settings unavailable" });
@@ -98,7 +104,9 @@ export function registerProfileRoutes(
 				return reply.code(400).send({ error: "Profile name required" });
 			try {
 				return await profiles.updateProfile(req.params.id, req.body.name);
-			} catch {
+			} catch (error) {
+				if (error instanceof InvalidProfileId)
+					return reply.code(400).send({ error: error.message });
 				return reply.code(404).send({ error: "Profile not found" });
 			}
 		},
@@ -114,6 +122,8 @@ export function registerProfileRoutes(
 				await profiles.deleteProfile(req.params.id);
 				return reply.code(204).send();
 			} catch (error) {
+				if (error instanceof InvalidProfileId)
+					return reply.code(400).send({ error: error.message });
 				if (error instanceof ProfileBusyError)
 					return reply
 						.code(409)

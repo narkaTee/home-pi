@@ -1,6 +1,7 @@
 import websocket from "@fastify/websocket";
 import type { FastifyInstance } from "fastify";
 import type { AccessPolicy, Operation } from "./access-policy.js";
+import { InvalidProfileId, ProfileNotFound } from "./config-store/index.js";
 import type { SessionEvent, SessionService } from "./session-service.js";
 
 export type SessionSocketService = Pick<
@@ -199,8 +200,14 @@ export async function registerSessionRoutes(
 					}
 					ok();
 				} catch (error) {
-					const message = error instanceof Error ? error.message : "";
+					const message =
+						error instanceof InvalidProfileId
+							? "INVALID_INPUT"
+							: error instanceof Error
+								? error.message
+								: "";
 					const code =
+						error instanceof ProfileNotFound ||
 						(error as NodeJS.ErrnoException)?.code === "ENOENT"
 							? "NOT_FOUND"
 							: errors.has(message)

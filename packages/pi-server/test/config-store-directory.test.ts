@@ -4,6 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { DirectoryConfigStore } from "../src/config-store/directory.js";
+import {
+	InvalidProfileId,
+	ProfileNotFound,
+} from "../src/config-store/index.js";
 
 test("directory store resolves private workspaces lazily", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "config-store-directory-"));
@@ -12,7 +16,8 @@ test("directory store resolves private workspaces lazily", async (t) => {
 	await store.init();
 	await store.createProfile("Older profile", "old");
 	await rm(store.workspaceDir("old"), { recursive: true });
-	await assert.rejects(store.resolveProfile("missing"), { code: "ENOENT" });
+	await assert.rejects(store.resolveProfile("missing"), ProfileNotFound);
+	await assert.rejects(store.resolveProfile("bad.id"), InvalidProfileId);
 	const expected = {
 		profileDir: store.profileDir("old"),
 		cwd: store.workspaceDir("old"),

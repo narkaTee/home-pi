@@ -6,6 +6,7 @@ import {
 	createPiServices,
 	createServer,
 	type ProfileMetadata,
+	ProfileNotFound,
 	type ProfileSettings,
 	SettingsConflict,
 } from "../src/index.js";
@@ -32,7 +33,7 @@ function memoryStore(): ConfigStore {
 		},
 		async getProfile(id) {
 			const profile = profiles.get(id);
-			if (!profile) throw new Error("Profile not found");
+			if (!profile) throw new ProfileNotFound();
 			return profile;
 		},
 		async createProfile(name) {

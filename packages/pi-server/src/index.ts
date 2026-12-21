@@ -22,7 +22,9 @@ export type { AccessPolicy, Operation } from "./access-policy.js";
 export { DirectoryConfigStore } from "./config-store/directory.js";
 export {
 	type ConfigStore,
+	InvalidProfileId,
 	type ProfileMetadata,
+	ProfileNotFound,
 	type ProfileSettings,
 	SettingsConflict,
 } from "./config-store/index.js";
@@ -60,10 +62,8 @@ export async function createServer({
 			await sessions.close();
 		});
 	}
-	if (profiles) {
-		registerProfileRoutes(app, { profiles, access });
-		registerPackageRoutes(app, { profiles, packages, access });
-	}
+	if (profiles) registerProfileRoutes(app, { profiles, access });
+	if (profiles || packages) registerPackageRoutes(app, { packages, access });
 	registerFileRoutes(app, { store, access });
 
 	await app.register(staticFiles, { root: resolve(publicDir), prefix: "/" });

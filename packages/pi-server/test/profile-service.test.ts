@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { DirectoryConfigStore } from "../src/config-store/directory.js";
-import { SettingsConflict } from "../src/config-store/index.js";
+import {
+	ProfileNotFound,
+	SettingsConflict,
+} from "../src/config-store/index.js";
 import { ProfileActivity, ProfileBusyError } from "../src/profile-activity.js";
 import { ProfileService } from "../src/profile-service.js";
 
@@ -47,7 +50,7 @@ test("deletion blocks while a profile is active and closes sessions before remov
 		await deletion;
 	}
 	assert.deepEqual(events, ["closing", "deleted:kitchen"]);
-	await assert.rejects(store.getProfile("kitchen"), { code: "ENOENT" });
+	await assert.rejects(store.getProfile("kitchen"), ProfileNotFound);
 	assert.equal(activity.isDeleting("kitchen"), false);
 });
 
