@@ -69,6 +69,21 @@ export async function findSessionPath(profile: Profile, sessionId: string) {
 	);
 }
 
+export type { TurnTool, TurnToolResult, TurnTools } from "./turn-tools.js";
+
+import { createTurnToolExtension, type TurnTools } from "./turn-tools.js";
+
+const turnToolExtensions = new WeakMap<
+	PiSession,
+	ReturnType<typeof createTurnToolExtension>
+>();
+
+export function installTurnTools(session: PiSession, tools: TurnTools) {
+	const extension = turnToolExtensions.get(session);
+	if (!extension) throw new Error("Turn tools are unavailable");
+	return extension.install(tools);
+}
+
 export async function createSession(
 	profile: Profile,
 	options: { sessionId?: string } = {},
@@ -83,10 +98,12 @@ export async function createSession(
 	const settingsManager = SettingsManager.create(cwd, profileDir, {
 		projectTrusted: true,
 	});
+	const turnTools = createTurnToolExtension();
 	const resourceLoader = new DefaultResourceLoader({
 		cwd,
 		agentDir: profileDir,
 		settingsManager,
+		extensionFactories: [turnTools.factory],
 	});
 	await resourceLoader.reload();
 	const errors = settingsManager.drainErrors();
@@ -125,6 +142,7 @@ export async function createSession(
 	});
 	try {
 		await session.bindExtensions({});
+		turnToolExtensions.set(session, turnTools);
 		return session;
 	} catch (error) {
 		await disposeSession(session).catch(() => {});

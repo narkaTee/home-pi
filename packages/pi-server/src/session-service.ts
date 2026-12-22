@@ -4,8 +4,10 @@ import {
 	createSession,
 	disposeSession,
 	findSessionPath,
+	installTurnTools,
 	listSessions,
 	type PiSession,
+	type TurnTools,
 } from "@home-pi/pi-runtime";
 import type { ConfigStore } from "./config-store/index.js";
 import type { ProfileActivity } from "./profile-activity.js";
@@ -293,7 +295,12 @@ export class SessionService {
 		};
 	}
 
-	async startTurn(profileId: string, sessionId: string, text: string) {
+	async startTurn(
+		profileId: string,
+		sessionId: string,
+		text: string,
+		tools?: TurnTools,
+	) {
 		if (!text.trim()) throw new Error("INVALID_INPUT");
 		await this.openSession(profileId, sessionId);
 		this.requireOpen();
@@ -310,7 +317,9 @@ export class SessionService {
 				status: "completed" | "failed" | "aborted";
 				error?: string;
 			} = { status: "completed" };
+			let uninstall: (() => void) | undefined;
 			try {
+				if (tools) uninstall = installTurnTools(entry.session, tools);
 				this.emit({
 					type: "session_updated",
 					profileId,
@@ -326,6 +335,12 @@ export class SessionService {
 			} catch (error) {
 				outcome = { status: "failed", error: String(error) };
 			} finally {
+				tools?.close();
+				try {
+					uninstall?.();
+				} catch {
+					outcome = { status: "failed", error: "Could not clear turn tools" };
+				}
 				entry.busy = false;
 				this.scheduleEviction(key, entry);
 				release();

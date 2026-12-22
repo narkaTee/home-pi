@@ -55,3 +55,25 @@ test("HA socket upgrades require the Supervisor peer, an allowed origin and an a
 	assert.equal(await check("https://ha.example"), false);
 	assert.equal(await check("https://ha.example", "admin", "127.0.0.1"), false);
 });
+
+test("lending Assist tools requires both the Core peer and the shared token", () => {
+	const access = createAccess(false, async () => true, [], "bridge-token");
+	const check = (
+		authorization?: string,
+		address = "172.30.32.1",
+		origin?: string,
+	) =>
+		access.authorizeTurnTools({
+			url: "/api/sessions/ws",
+			headers: { authorization, origin },
+			raw: { socket: { remoteAddress: address } },
+		} as unknown as FastifyRequest);
+	assert.equal(check("Bearer bridge-token"), true);
+	assert.equal(check(), false);
+	assert.equal(check("Bearer wrong-token!"), false);
+	assert.equal(check("Bearer bridge-token", "172.30.32.2"), false);
+	assert.equal(
+		check("Bearer bridge-token", "172.30.32.1", "http://ha.local"),
+		false,
+	);
+});

@@ -121,3 +121,5 @@ Use the returned session ID, or an existing ID from `watch`. Send `attach` first
 ```
 
 An accepted `turn` response does not mean the model has finished. Read `session_event` frames for native Pi events and `turn_finished` for the outcome. Use `abort` to stop a turn, `detach` to stop receiving the session's events, or `delete` to remove its saved history.
+
+An authenticated Assist bridge socket can attach to a session and include `assist: { prompt, tools }` with `turn`. Each tool has a `name`, `description` and object `parameters` JSON schema. The caller supplies the final tool name, including any prefix, and it must be at most 64 characters. The tools apply to that turn only. `tool_call` frames go only to the bridge socket and carry `turnId` (the `turn` request ID), `callId`, `profileId`, `sessionId`, `name` and `arguments`. Reply on the same socket with a `tool_result` request containing those IDs and `result: { data, error }`. Late and duplicate replies are rejected. Invalid tool offers fail the whole turn with `INVALID_INPUT` and a human-readable `detail`. Only one Assist tool offer is allowed per socket.

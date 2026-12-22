@@ -3,6 +3,11 @@ import type { FastifyInstance } from "fastify";
 import type { AccessPolicy, Operation } from "./access-policy.js";
 import { InvalidProfileId, ProfileNotFound } from "./config-store/index.js";
 import type { SessionEvent, SessionService } from "./session-service.js";
+import {
+	createTurnBridge,
+	InvalidRemoteToolOffer,
+	parseTurnTools,
+} from "./turn-bridge.js";
 
 export type SessionSocketService = Pick<
 	SessionService,
@@ -25,6 +30,7 @@ const operations = {
 	delete: "session:delete",
 	turn: "session:control",
 	abort: "session:control",
+	tool_result: "session:control",
 } as const satisfies Record<string, Operation>;
 const identifiers = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
 const errors = new Set([
@@ -53,6 +59,8 @@ export async function registerSessionRoutes(
 			},
 		},
 		(socket, req) => {
+			const canBridgeTools = access.authorizeTurnTools?.(req) === true;
+			let bridge: ReturnType<typeof createTurnBridge> | undefined;
 			const watches = new Map<string, SessionEvent[] | null>();
 			const attached = new Set<string>();
 			const send = (payload: unknown) => {
@@ -85,7 +93,10 @@ export async function registerSessionRoutes(
 						if (key.startsWith(`${profileId}:`)) attached.delete(key);
 				}
 			});
-			socket.on("close", unsubscribe);
+			socket.on("close", () => {
+				bridge?.close();
+				unsubscribe();
+			});
 			socket.on("error", () => socket.terminate());
 
 			async function handle(raw: string, binary: boolean) {
@@ -192,7 +203,28 @@ export async function registerSessionRoutes(
 						case "turn":
 							if (typeof text !== "string" || !text.trim())
 								throw new Error("INVALID_INPUT");
-							await service.startTurn(profileId, session, text);
+							if (command.assist === undefined) {
+								await service.startTurn(profileId, session, text);
+								break;
+							}
+							if (!canBridgeTools) throw new Error("FORBIDDEN");
+							if (bridge || !attached.has(key))
+								throw new Error("INVALID_INPUT");
+							bridge = createTurnBridge(
+								parseTurnTools(command.assist),
+								{ turnId: id, profileId, sessionId: session },
+								send,
+							);
+							try {
+								await service.startTurn(profileId, session, text, bridge);
+							} catch (error) {
+								bridge.close();
+								throw error;
+							}
+							break;
+						case "tool_result":
+							if (!canBridgeTools) throw new Error("FORBIDDEN");
+							if (!bridge?.accept(command)) throw new Error("INVALID_INPUT");
 							break;
 						case "abort":
 							await service.abortSession(profileId, session);
@@ -200,6 +232,16 @@ export async function registerSessionRoutes(
 					}
 					ok();
 				} catch (error) {
+					if (error instanceof InvalidRemoteToolOffer) {
+						send({
+							kind: "response",
+							id,
+							ok: false,
+							error: "INVALID_INPUT",
+							detail: error.message,
+						});
+						return;
+					}
 					const message =
 						error instanceof InvalidProfileId
 							? "INVALID_INPUT"

@@ -10,12 +10,19 @@ import { createAdminVerifier } from "./admin.js";
 import { registerFrontend } from "./frontend.js";
 
 const standalone = process.env.HOME_PI_STANDALONE === "1";
-if (!standalone && !process.env.BRAVE_SEARCH_API_KEY) {
+let bridgeToken: string | undefined;
+if (!standalone) {
 	try {
 		const options = JSON.parse(await readFile("/data/options.json", "utf8"));
 		const key = options?.brave_search_api_key;
-		if (typeof key === "string" && key.trim())
+		if (
+			!process.env.BRAVE_SEARCH_API_KEY &&
+			typeof key === "string" &&
+			key.trim()
+		)
 			process.env.BRAVE_SEARCH_API_KEY = key.trim();
+		const token = options?.assist_bridge_token;
+		if (typeof token === "string" && token.trim()) bridgeToken = token.trim();
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
 			// Parse errors can contain part of the options file, including secrets.
@@ -41,6 +48,7 @@ const app = await createServer({
 		process.env.HOME_PI_WS_ORIGINS?.split(",")
 			.map((origin) => origin.trim())
 			.filter(Boolean),
+		bridgeToken,
 	),
 });
 await registerFrontend(app);

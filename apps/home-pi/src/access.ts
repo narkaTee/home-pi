@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import type { FastifyRequest } from "fastify";
 
 export type AdminVerifier = (id: string) => Promise<boolean>;
@@ -6,6 +7,7 @@ export function createAccess(
 	standalone: boolean,
 	isAdmin: AdminVerifier,
 	allowedOrigins: readonly string[] = [],
+	bridgeToken?: string,
 ) {
 	// HA Core uses host networking and reaches the app through the hassio bridge gateway.
 	const internalSessionRequest = (req: FastifyRequest) =>
@@ -59,6 +61,20 @@ export function createAccess(
 	};
 	return {
 		...access,
+		authorizeTurnTools(req: FastifyRequest) {
+			const supplied = req.headers.authorization;
+			if (
+				!internalSessionRequest(req) ||
+				!bridgeToken ||
+				typeof supplied !== "string"
+			)
+				return false;
+			const actual = Buffer.from(supplied);
+			const expected = Buffer.from(`Bearer ${bridgeToken}`);
+			return (
+				actual.length === expected.length && timingSafeEqual(actual, expected)
+			);
+		},
 		async authorizeWebSocket(req: FastifyRequest) {
 			if (internalSessionRequest(req)) return true;
 			const { origin, host } = req.headers;

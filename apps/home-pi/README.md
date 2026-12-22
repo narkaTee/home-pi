@@ -1,6 +1,6 @@
 # home-pi app
 
-The Home Assistant app composes the workspace packages. It trusts direct session WebSocket requests from the HA bridge gateway for the Assist integration. Ingress WebSocket clients and the configuration editor require an administrator. Do not publish the app port.
+The Home Assistant app composes the workspace packages. It trusts direct session WebSocket requests from the HA bridge gateway for the Assist integration. To enable native Assist tools, set the same `assist_bridge_token` in the app and the [Home Pi integration](../../custom_components/home_pi/README.md). Ingress WebSocket clients and the configuration editor require an administrator. Do not publish the app port.
 
 ## Development
 
