@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
 	mkdir,
 	mkdtemp,
@@ -55,8 +55,7 @@ test("standalone helper re-syncs config without replacing runtime data", async (
 		BRAVE_SEARCH_API_KEY: "fixture-secret",
 		RUN_ARGS: join(root, "run-args"),
 	};
-	const up = () =>
-		execFileSync(resolve("dev/standalone/standalone"), ["up"], { env });
+	const up = () => execFileSync(resolve("dev/standalone"), ["up"], { env });
 	up();
 	const runArgs = await readFile(env.RUN_ARGS, "utf8");
 	assert.match(runArgs, /--env\nBRAVE_SEARCH_API_KEY\n/);
@@ -97,4 +96,64 @@ test("standalone helper re-syncs config without replacing runtime data", async (
 		await readFile(join(targetProfile, "SYSTEM.md"), "utf8"),
 		"runtime prompt",
 	);
+});
+
+async function mockStandalone(root: string) {
+	const bin = join(root, "bin");
+	const data = join(root, "data");
+	const config = join(root, "config");
+	const log = join(root, "podman.log");
+	await mkdir(bin);
+	await mkdir(data);
+	await mkdir(config);
+	await writeFile(join(data, ".home-pi-standalone-data"), "");
+	await writeFile(join(data, "session"), "saved");
+	await writeFile(
+		join(bin, "podman"),
+		'#!/bin/sh\nprintf "%s\\n" "$1" >> "$PODMAN_LOG"\nif [ "$1" = build ]; then exit 29; fi\n',
+		{ mode: 0o755 },
+	);
+	function run(args: string[], input?: string, overrides?: NodeJS.ProcessEnv) {
+		return spawnSync(resolve("dev/standalone"), args, {
+			encoding: "utf8",
+			input,
+			env: {
+				...process.env,
+				PATH: `${bin}:${process.env.PATH}`,
+				HOME_PI_CONFIG_DIR: config,
+				HOME_PI_STANDALONE_DATA: data,
+				PODMAN_LOG: log,
+				...overrides,
+			},
+		});
+	}
+	return { run, data, config, log };
+}
+
+test("a failed standalone build does not replace the running container", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "pi-helper-build-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	const { run, log } = await mockStandalone(root);
+	const result = run(["up"]);
+	assert.equal(result.status, 29, result.stderr);
+	assert.equal(await readFile(log, "utf8"), "build\n");
+});
+
+test("standalone reset requires confirmation and leaves configuration intact", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "pi-helper-reset-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	const { run, data, config, log } = await mockStandalone(root);
+	const declined = run(["reset"], "n\n");
+	assert.equal(declined.status, 0, declined.stderr);
+	assert.equal(await readFile(join(data, "session"), "utf8"), "saved");
+	await assert.rejects(stat(log), { code: "ENOENT" });
+	const blocked = run(["reset"], "y\n", { HOME_PI_CONFIG_DIR: data });
+	assert.equal(blocked.status, 1);
+	assert.match(blocked.stderr, /data must be separate/);
+	await assert.rejects(stat(log), { code: "ENOENT" });
+	const confirmed = run(["reset"], "y\n");
+	assert.equal(confirmed.status, 0, confirmed.stderr);
+	assert.equal(await readFile(log, "utf8"), "container\nrm\n");
+	await assert.rejects(stat(data), { code: "ENOENT" });
+	assert.ok((await stat(config)).isDirectory());
 });

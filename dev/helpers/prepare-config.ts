@@ -137,7 +137,7 @@ export function prepareConfig(source: string, stage: string) {
 	}
 }
 
-function syncLocalConfig(source: string, destination: string) {
+export function syncLocalConfig(source: string, destination: string) {
 	if (!stat(source)) return;
 	requireSeparateDestination(realpathSync(source), realpathSync(destination));
 	const temp = mkdtempSync(join(tmpdir(), "home-pi-config-"));

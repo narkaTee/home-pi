@@ -44,15 +44,7 @@ Overrides: `PI_SERVER_DATA_DIR`, `PI_SERVER_HOST`, `PORT` and `HOME_PI_CONFIG_DI
 
 ## Standalone server
 
-Use [`dev/standalone/standalone`](dev/standalone/README.md) to rebuild and restart the standalone Podman container. It syncs developer configuration into the container's data directory.
-
-```sh
-dev/standalone/standalone up
-dev/standalone/standalone logs
-dev/standalone/standalone stop
-```
-
-The server is available at http://127.0.0.1:8099/ by default. See the [standalone helper documentation](dev/standalone/README.md) for prerequisites, configuration and reset instructions.
+Use `dev/standalone up` to rebuild and restart the standalone Podman container. It syncs developer configuration into the container's data directory. See the [dev command reference](dev/README.md#standalone-container) for usage and reset instructions.
 
 ## Home Assistant OS
 
