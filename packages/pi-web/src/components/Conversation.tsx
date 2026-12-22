@@ -1,7 +1,29 @@
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 import type { Profile } from "../api";
 import type { createConversationState } from "../conversation-state";
-import type { Message } from "../session-client";
+import { imageMimeTypes, type Message } from "../session-client";
+
+function AttachmentPreview(props: {
+	file: File;
+	disabled: boolean;
+	remove: () => void;
+}) {
+	const url = URL.createObjectURL(props.file);
+	onCleanup(() => URL.revokeObjectURL(url));
+	return (
+		<li class="attachment-preview">
+			<img src={url} alt={props.file.name} title={props.file.name} />
+			<button
+				type="button"
+				aria-label={`Remove ${props.file.name}`}
+				disabled={props.disabled}
+				onClick={props.remove}
+			>
+				×
+			</button>
+		</li>
+	);
+}
 
 function TranscriptMessage(props: { message: Message; partial?: boolean }) {
 	return (
@@ -18,6 +40,22 @@ function TranscriptMessage(props: { message: Message; partial?: boolean }) {
 					{(block) => {
 						if (block.type === "text")
 							return <div class="response-text">{block.text}</div>;
+						if (block.type === "image") {
+							if (
+								!block.mimeType ||
+								!imageMimeTypes.includes(block.mimeType) ||
+								typeof block.data !== "string"
+							)
+								return <p>Image preview unavailable.</p>;
+							return (
+								<img
+									class="transcript-image"
+									loading="lazy"
+									alt="Attachment"
+									src={`data:${block.mimeType};base64,${block.data}`}
+								/>
+							);
+						}
 						if (block.type === "thinking")
 							return (
 								<details>
@@ -53,6 +91,7 @@ export default function Conversation(props: {
 	state: ReturnType<typeof createConversationState>;
 }) {
 	const state = props.state;
+	let imagePicker: HTMLInputElement | undefined;
 	const [diagnosticsOpen, setDiagnosticsOpen] = createSignal(false);
 	createEffect(
 		() =>
@@ -184,7 +223,44 @@ export default function Conversation(props: {
 								value={state.draft()}
 								onInput={(event) => state.setDraft(event.currentTarget.value)}
 							/>
+							<Show when={state.images().length}>
+								<ul class="attachment-previews" aria-label="Attached images">
+									<For each={state.images()}>
+										{(file, index) => (
+											<AttachmentPreview
+												file={file}
+												disabled={state.working()}
+												remove={() => state.removeImage(index())}
+											/>
+										)}
+									</For>
+								</ul>
+							</Show>
+							<input
+								ref={imagePicker}
+								type="file"
+								aria-label="Choose images"
+								accept={imageMimeTypes.join(",")}
+								multiple
+								hidden
+								onChange={({ currentTarget }) => {
+									state.addImages(Array.from(currentTarget.files ?? []));
+									currentTarget.value = "";
+								}}
+							/>
 							<div class="actions">
+								<button
+									type="button"
+									class="secondary attach-images"
+									aria-label="Attach images"
+									title="Attach images"
+									disabled={
+										state.working() || state.connection() !== "connected"
+									}
+									onClick={() => imagePicker?.click()}
+								>
+									+
+								</button>
 								<button
 									type="button"
 									class="secondary"

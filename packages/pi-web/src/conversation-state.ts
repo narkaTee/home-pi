@@ -2,11 +2,13 @@ import { createSignal, onSettled } from "solid-js";
 import { message } from "./api";
 import {
 	connectSessions,
+	imageMimeTypes,
 	type Message,
 	type PiEvent,
 	type SessionEvent,
 	type SessionSummary,
 	type SessionTarget,
+	type TurnImage,
 } from "./session-client";
 
 interface ToolActivity {
@@ -20,6 +22,28 @@ interface Snapshot extends SessionSummary {
 	messages: Message[];
 }
 
+// Keep the draft within the session socket's image limits.
+const maxImages = 8;
+const maxImageBytes = 10 * 1024 * 1024;
+
+function encodeImage(file: File): Promise<TurnImage> {
+	return new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		const failure = () => reject(new Error(`Could not read ${file.name}.`));
+		reader.onerror = failure;
+		reader.onabort = failure;
+		reader.onload = () => {
+			const result = reader.result;
+			if (typeof result !== "string") return failure();
+			resolve({
+				mimeType: file.type,
+				data: result.slice(result.indexOf(",") + 1),
+			});
+		};
+		reader.readAsDataURL(file);
+	});
+}
+
 export function createConversationState() {
 	const [profile, setProfile] = createSignal("default");
 	const [session, setSession] = createSignal<string>();
@@ -29,6 +53,7 @@ export function createConversationState() {
 	const [tools, setTools] = createSignal<Record<string, ToolActivity>>({});
 	const [events, setEvents] = createSignal<SessionEvent[]>([]);
 	const [draft, setDraft] = createSignal("");
+	const [images, setImages] = createSignal<File[]>([]);
 	const [connection, setConnection] = createSignal<
 		"connecting" | "connected" | "disconnected"
 	>("connecting");
@@ -46,6 +71,7 @@ export function createConversationState() {
 	let generation = 0;
 
 	function select(id?: string) {
+		if (sessionId !== id) setImages([]);
 		sessionId = id;
 		setSession(id);
 		setMessages([]);
@@ -272,13 +298,46 @@ export function createConversationState() {
 			await attach(socket, target.sessionId);
 		});
 	}
+	function addImages(files: File[]) {
+		if (!files.length || !sessionId || locked) return;
+		const next = [...images(), ...files];
+		if (
+			files.some((file) => !imageMimeTypes.includes(file.type) || !file.size)
+		) {
+			setError("Choose nonempty JPEG, PNG, GIF, or WebP images.");
+			return;
+		}
+		if (
+			next.length > maxImages ||
+			next.reduce((size, file) => size + file.size, 0) > maxImageBytes
+		) {
+			setError("Attach up to eight images, totaling no more than 10 MiB.");
+			return;
+		}
+		setError("");
+		setImages(next);
+	}
+	function removeImage(index: number) {
+		if (!locked) setImages((files) => files.filter((_, i) => i !== index));
+	}
 	function send() {
 		const id = sessionId;
 		const text = draft();
 		if (!id || busy() || !text.trim()) return;
+		const files = images();
 		return perform(async (socket) => {
-			await socket.request("turn", { profileId, sessionId: id }, { text });
+			const fields = files.length
+				? { text, images: await Promise.all(files.map(encodeImage)) }
+				: { text };
+			try {
+				await socket.request("turn", { profileId, sessionId: id }, fields);
+			} catch (err) {
+				if (message(err) === "IMAGE_INPUT_UNSUPPORTED")
+					throw new Error("This session's model does not support image input.");
+				throw err;
+			}
 			setDraft((value) => (value === text ? "" : value));
+			setImages([]);
 		});
 	}
 	async function abort() {
@@ -314,6 +373,9 @@ export function createConversationState() {
 		events,
 		draft,
 		setDraft,
+		images,
+		addImages,
+		removeImage,
 		connection,
 		working,
 		busy,

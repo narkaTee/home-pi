@@ -14,12 +14,26 @@ export interface Message {
 	isError?: boolean;
 	errorMessage?: string;
 }
+export const imageMimeTypes = [
+	"image/jpeg",
+	"image/png",
+	"image/gif",
+	"image/webp",
+];
+
+export interface TurnImage {
+	mimeType: string;
+	data: string;
+}
+
 export interface Block {
 	type: string;
 	text?: string;
 	thinking?: string;
 	name?: string;
 	arguments?: unknown;
+	mimeType?: string;
+	data?: string;
 }
 export interface PiEvent {
 	type: string;
@@ -96,7 +110,7 @@ export function connectSessions(handlers: {
 		async request<T = void>(
 			op: string,
 			target: { profileId: string; sessionId?: string },
-			fields?: { text: string },
+			fields?: { text: string; images?: TurnImage[] },
 		) {
 			if (socket.readyState !== WebSocket.OPEN)
 				throw new Error("Not connected to Pi");

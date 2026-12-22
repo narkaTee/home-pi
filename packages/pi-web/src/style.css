@@ -284,6 +284,49 @@ button:disabled {
 .session-content form {
 	margin-top: 16px;
 }
+.attach-images {
+	margin-right: auto;
+}
+.attachment-previews {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	list-style: none;
+	margin: 0 0 12px;
+	padding: 0;
+}
+.attachment-preview {
+	position: relative;
+}
+.attachment-preview img,
+.transcript-image {
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	background: var(--field);
+}
+.attachment-preview img {
+	display: block;
+	width: 80px;
+	height: 80px;
+	object-fit: contain;
+}
+.attachment-preview button {
+	position: absolute;
+	inset: 2px 2px auto auto;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	line-height: 1;
+	background: var(--surface);
+	color: var(--text);
+	border-color: var(--border);
+}
+.transcript-image {
+	max-width: min(160px, 100%);
+	max-height: 120px;
+	vertical-align: middle;
+	margin: 4px 8px 0 0;
+}
 .response-text {
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;

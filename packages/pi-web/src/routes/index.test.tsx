@@ -9,7 +9,7 @@ import {
 import { flush } from "solid-js";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "../App";
-import { sessionUrl } from "../session-client";
+import { type Message, sessionUrl, type TurnImage } from "../session-client";
 
 test("keeps the ingress prefix in the WebSocket URL", () => {
 	expect(
@@ -34,12 +34,15 @@ interface Command {
 	profileId: string;
 	sessionId?: string;
 	text?: string;
+	images?: TurnImage[];
 }
 const sockets: MockSocket[] = [];
 class MockSocket extends EventTarget {
 	static OPEN = 1;
 	readyState = 0;
 	commands: Command[] = [];
+	history = new Map<string, Message[]>();
+	turnError?: string;
 	constructor() {
 		super();
 		sockets.push(this);
@@ -72,12 +75,18 @@ class MockSocket extends EventTarget {
 			if (this.readyState !== 1) return;
 			let result: unknown;
 			if (op === "watch") result = { profileId, sessions: [] };
+			if (op === "turn" && this.turnError) {
+				this.frame({ kind: "response", id, ok: false, error: this.turnError });
+				return;
+			}
 			if (op === "attach")
 				result = {
 					profileId,
 					sessionId,
 					busy: false,
-					messages: [{ role: "user", content: "Saved history" }],
+					messages: this.history.get(sessionId ?? "") ?? [
+						{ role: "user", content: "Saved history" },
+					],
 				};
 			if (op === "create") {
 				result = { profileId, sessionId: "new-id" };
@@ -195,6 +204,138 @@ test("watches sessions and renders partial responses and tool activity", async (
 	});
 	expect(await screen.findByText("Complete")).toBeInTheDocument();
 	expect(screen.queryByText("Partial")).not.toBeInTheDocument();
+});
+
+async function openComposer() {
+	render(() => <App />);
+	const create = await screen.findByRole("button", { name: "New session" });
+	await waitFor(() => expect(create).toBeEnabled());
+	fireEvent.click(create);
+	const prompt = await screen.findByLabelText("Prompt");
+	await waitFor(() =>
+		expect(screen.getByRole("button", { name: "Attach images" })).toBeEnabled(),
+	);
+	return {
+		prompt,
+		picker: screen.getByLabelText("Choose images"),
+		socket: sockets[0],
+	};
+}
+
+function mockPreviewUrls() {
+	const createObjectURL = vi.fn((file: File) => `blob:${file.name}`);
+	const revokeObjectURL = vi.fn();
+	vi.stubGlobal(
+		"URL",
+		class extends URL {
+			static createObjectURL = createObjectURL;
+			static revokeObjectURL = revokeObjectURL;
+		},
+	);
+	return revokeObjectURL;
+}
+
+function pickImages(picker: HTMLElement, ...files: File[]) {
+	fireEvent.change(picker, { target: { files } });
+}
+
+test("attaches images and shows thumbnails for live and reopened messages", async () => {
+	const revoke = mockPreviewUrls();
+	const { prompt, picker, socket } = await openComposer();
+	const click = vi.spyOn(picker, "click");
+	fireEvent.click(screen.getByRole("button", { name: "Attach images" }));
+	expect(click).toHaveBeenCalledOnce();
+	pickImages(
+		picker,
+		new File(["apple"], "apple.png", { type: "image/png" }),
+		new File(["banana"], "banana.jpg", { type: "image/jpeg" }),
+	);
+	expect(await screen.findByRole("img", { name: "apple.png" })).toHaveAttribute(
+		"src",
+		"blob:apple.png",
+	);
+	expect(screen.getByRole("img", { name: "banana.jpg" })).toBeInTheDocument();
+	fireEvent.click(screen.getByRole("button", { name: "Remove banana.jpg" }));
+	await waitFor(() =>
+		expect(
+			screen.queryByRole("img", { name: "banana.jpg" }),
+		).not.toBeInTheDocument(),
+	);
+	expect(revoke).toHaveBeenCalledWith("blob:banana.jpg");
+
+	fireEvent.input(prompt, { target: { value: "What fruit is this?" } });
+	flush();
+	fireEvent.click(screen.getByRole("button", { name: "Send" }));
+	const image = { mimeType: "image/png", data: "YXBwbGU=" };
+	await waitFor(() =>
+		expect(socket.commands).toContainEqual(
+			expect.objectContaining({
+				op: "turn",
+				text: "What fruit is this?",
+				images: [image],
+			}),
+		),
+	);
+	await waitFor(() =>
+		expect(
+			screen.queryByRole("img", { name: "apple.png" }),
+		).not.toBeInTheDocument(),
+	);
+	expect(revoke).toHaveBeenCalledWith("blob:apple.png");
+	expect(prompt).toHaveValue("");
+
+	const user = {
+		role: "user",
+		content: [
+			{ type: "text", text: "What fruit is this?" },
+			{ type: "image", ...image },
+		],
+	};
+	socket.history.set("new-id", [user]);
+	socket.event("session_event", "default", "new-id", {
+		type: "message_end",
+		message: user,
+	});
+	const transcript = within(screen.getByRole("region", { name: "Transcript" }));
+	expect(
+		await transcript.findByRole("img", { name: "Attachment" }),
+	).toHaveAttribute("src", "data:image/png;base64,YXBwbGU=");
+	socket.event("session_created", "default", "other");
+	fireEvent.click(await screen.findByRole("button", { name: "other" }));
+	await screen.findByText("Saved history");
+	await waitFor(() =>
+		expect(screen.getByRole("button", { name: "new-id" })).toBeEnabled(),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "new-id" }));
+	expect(
+		await screen.findByRole("img", { name: "Attachment" }),
+	).toBeInTheDocument();
+});
+
+test("rejects invalid files and retains attachments when the model rejects images", async () => {
+	mockPreviewUrls();
+	const { prompt, picker, socket } = await openComposer();
+	pickImages(
+		picker,
+		new File(["PDF"], "document.pdf", { type: "application/pdf" }),
+	);
+	expect(await screen.findByRole("alert")).toHaveTextContent(
+		"JPEG, PNG, GIF, or WebP",
+	);
+	expect(
+		screen.queryByRole("img", { name: "document.pdf" }),
+	).not.toBeInTheDocument();
+	pickImages(picker, new File(["apple"], "apple.png", { type: "image/png" }));
+	await screen.findByRole("img", { name: "apple.png" });
+	socket.turnError = "IMAGE_INPUT_UNSUPPORTED";
+	fireEvent.input(prompt, { target: { value: "Describe it" } });
+	flush();
+	fireEvent.click(screen.getByRole("button", { name: "Send" }));
+	expect(await screen.findByRole("alert")).toHaveTextContent(
+		"model does not support image input",
+	);
+	expect(screen.getByRole("img", { name: "apple.png" })).toBeInTheDocument();
+	expect(prompt).toHaveValue("Describe it");
 });
 
 test("selects the first app profile when there is no default profile", async () => {
