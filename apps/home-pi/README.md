@@ -4,7 +4,7 @@ The Home Assistant app composes the workspace packages. It trusts direct session
 
 ## Development
 
-From the repository root with Node.js 24:
+From the repository root:
 
 ```sh
 npm ci
