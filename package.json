@@ -15,6 +15,8 @@
 		"dev:frontend": "npm run dev -w @home-pi/pi-web",
 		"build": "npm run build -w @home-pi/pi-web && npm run build -w @home-pi/pi-runtime && npm run build -w @home-pi/pi-server && npm run build -w @home-pi/app && npm run build -w @home-pi/standalone-server",
 		"test": "npm run build && npm run test -w @home-pi/pi-web && tsx --test packages/pi-server/test/*.test.ts apps/home-pi/test/*.test.ts",
+		"lint": "npm run check:biome && npm run lint:python",
+		"lint:python": "uv run --locked ruff check --fix && uv run --locked ruff format",
 		"check:biome": "biome check --write --error-on-warnings .",
 		"check:types": "npm run build",
 		"check": "npm run check:biome && npm run check:types"

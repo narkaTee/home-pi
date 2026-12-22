@@ -56,3 +56,12 @@ dev/haos/haos logs
 ```
 
 See the [HAOS helper documentation](dev/haos/README.md) for prerequisites, VM configuration and lifecycle commands.
+
+## Home Assistant integration tests
+
+The Home Pi integration tests live in `tests/components/home_pi/`, outside the files installed by the Marketplace.
+
+## Lint and format
+
+From the repository root, run `npm run lint` to fix lint and formatting for TypeScript and Python.
+For only TypeScript, run `npm run check:biome`. For only Python, run `npm run lint:python`.
