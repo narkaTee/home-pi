@@ -2,30 +2,13 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CONFIG_DIR="${HOME_PI_PI_CONFIG:-$ROOT/.local/pi-config}"
+CONFIG_DIR="${HOME_PI_CONFIG_DIR:-$ROOT/.local/configs}"
 DATA_DIR="${PI_SERVER_DATA_DIR:-$ROOT/.local/development}"
 
-if [[ ! -f "$CONFIG_DIR/auth.json" ]]; then
-  printf 'Missing credentials: %s/auth.json\n' "$CONFIG_DIR" >&2
-  exit 1
-fi
 umask 077
-mkdir -p "$DATA_DIR/shared" "$DATA_DIR/profiles" "$DATA_DIR/public"
+mkdir -p "$DATA_DIR/public"
 DATA_DIR="$(cd "$DATA_DIR" && pwd)"
-for name in auth.json models.json settings.json; do
-  if [[ -f "$CONFIG_DIR/$name" ]]; then
-    temp=$(mktemp "$DATA_DIR/shared/.${name}.XXXXXX")
-    if ! cp "$CONFIG_DIR/$name" "$temp" || ! chmod 600 "$temp" || ! mv -f "$temp" "$DATA_DIR/shared/$name"; then
-      rm -f "$temp"
-      exit 1
-    fi
-  fi
-done
-for profile in "$ROOT"/dev/standalone/profiles/*; do
-  [[ -d "$profile" ]] || continue
-  name="${profile##*/}"
-  if [[ ! -e "$DATA_DIR/profiles/$name" ]]; then cp -R "$profile" "$DATA_DIR/profiles/$name"; fi
-done
+sh "$ROOT/dev/sync-config" "$CONFIG_DIR" "$DATA_DIR"
 
 export PI_SERVER_DATA_DIR="$DATA_DIR"
 export PI_SERVER_HOST="${PI_SERVER_HOST:-127.0.0.1}"

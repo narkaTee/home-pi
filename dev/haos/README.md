@@ -21,8 +21,8 @@ Setup enables Home Assistant's Demo integration, assigns **Bed Light** to **Bedr
 
 Each `sync` stages the app and installs `custom_components/home_pi/` into Home Assistant's `/config/custom_components/`. It restarts Core so **Home Pi** appears under **Settings → Devices & services → Add integration**. See the [integration setup instructions](../../custom_components/home_pi/README.md) to enable Assist tools.
 
-Each `sync` also copies the available [shared configuration](../../DEVELOPMENT.md#shared-credentials-and-settings) into the app's `/data/agent/shared/`, overwriting matching files. Missing source files leave existing copies unchanged. OAuth refreshes may rotate tokens, so use separate test credentials.
+Each `sync` also copies [developer configuration](../../DEVELOPMENT.md#developer-configuration) into the app's `/data/agent/`. Shared files and profile files supplied by the source overwrite matching files. Missing files leave existing copies unchanged, and sessions are not copied.
 
-Defaults are 2 CPUs and 4096 MiB RAM. Overrides: `HAOS_CPUS`, `HAOS_MEMORY`, `HAOS_WEB_PORT`, `HAOS_SSH_PORT`, `HAOS_FIRMWARE`, `HAOS_DIR`, `HAOS_LOCAL_APPS_DIR`, `HAOS_APP_DATA_DIR` and `HOME_PI_PI_CONFIG`. Use the same values for each command.
+Defaults are 2 CPUs and 4096 MiB RAM. Overrides: `HAOS_CPUS`, `HAOS_MEMORY`, `HAOS_WEB_PORT`, `HAOS_SSH_PORT`, `HAOS_FIRMWARE`, `HAOS_DIR`, `HAOS_LOCAL_APPS_DIR`, `HAOS_APP_DATA_DIR` and `HOME_PI_CONFIG_DIR`. Use the same values for each command.
 
 SSH host-key verification is disabled. Do not expose the VM's forwarded ports.

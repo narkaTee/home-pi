@@ -1,14 +1,23 @@
 # Development
 
-## Shared credentials and settings
+## Developer configuration
 
-The helpers seed their shared configuration from `.local/pi-config/`:
+All development helpers read `.local/configs/` by default. Set `HOME_PI_CONFIG_DIR` to use another source directory. The source is separate from the runtime data in `.local/development/`, `.local/standalone/`, and the HAOS VM.
 
-- `auth.json` (required): Pi provider credentials.
-- `models.json` (optional): Pi model and provider definitions.
-- `settings.json` (optional): global model defaults. Only `defaultProvider` and `defaultModel` are used.
+```text
+.local/configs/
+├── shared/
+│   ├── auth.json
+│   ├── models.json
+│   └── settings.json
+└── profiles/
+    └── ai-task/
+        ├── profile.json
+        ├── settings.json
+        └── SYSTEM.md
+```
 
-For example, configure the defaults in `.local/pi-config/settings.json`:
+All shared files are optional. `auth.json` stores Pi provider credentials, `models.json` defines models and providers, and `settings.json` supplies `defaultProvider` and `defaultModel`. For example, set the defaults in `.local/configs/shared/settings.json`:
 
 ```json
 {
@@ -19,23 +28,23 @@ For example, configure the defaults in `.local/pi-config/settings.json`:
 
 Use a provider and model available to your Pi configuration.
 
-The helpers will overwrite the files inside the environments they create without warning.
-This is intentional to make iteration easier.
+Each source profile needs a `profile.json` with an `id` matching its directory and a nonempty `name`.
 
+Each sync overwrites matching files supplied by the source, including profile settings edited in the web UI. It never deletes files missing from the source or copies saved sessions. Copies of `auth.json` can be overwritten, so use separate test credentials if an OAuth refresh might rotate a token you use elsewhere.
 
-# Helpers
+## Helpers
 
 ## Local development
 
 Run `npm run dev` from the repository root to start the backend with `tsx watch` and the frontend with Vite. Open http://localhost:5173/. Alternatively, run `npm run dev:backend` and `npm run dev:frontend` separately.
 
-The backend listens on `127.0.0.1:8099` and uses `.local/development/`. Each backend start copies shared files from `.local/pi-config/`; source-triggered restarts preserve the development copies. Profiles are seeded when absent. Each profile uses its own `profiles/<id>/workspace/` inside the data directory.
+The backend listens on `127.0.0.1:8099` and uses `.local/development/`. Each invocation of the backend helper syncs developer configuration. Restarts triggered by source changes do not reapply the config. Each profile uses its own `profiles/<id>/workspace/` inside the data directory.
 
-Overrides: `PI_SERVER_DATA_DIR`, `PI_SERVER_HOST`, `PORT` and `HOME_PI_PI_CONFIG`. Set `VITE_BACKEND_URL` if the backend is not at `http://127.0.0.1:8099`.
+Overrides: `PI_SERVER_DATA_DIR`, `PI_SERVER_HOST`, `PORT` and `HOME_PI_CONFIG_DIR`. Set `VITE_BACKEND_URL` if the backend is not at `http://127.0.0.1:8099`.
 
 ## Standalone server
 
-Use [`dev/standalone/standalone`](dev/standalone/README.md) to rebuild and restart the standalone Podman container. It seeds development profiles and credentials from local files.
+Use [`dev/standalone/standalone`](dev/standalone/README.md) to rebuild and restart the standalone Podman container. It syncs developer configuration into the container's data directory.
 
 ```sh
 dev/standalone/standalone up

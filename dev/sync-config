@@ -1,0 +1,121 @@
+#!/bin/sh
+# Copy only developer configuration. This also runs on the HAOS host.
+set -eu
+umask 077
+
+staged=false
+if [ "${1:-}" = --staged ]; then
+  staged=true
+  shift
+fi
+source_dir=${1:?Usage: sync-config [--staged] SOURCE DESTINATION}
+data_dir=${2:?Usage: sync-config [--staged] SOURCE DESTINATION}
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+[ -e "$source_dir" ] || exit 0
+[ -d "$source_dir" ] || fail "Not a configuration directory: $source_dir"
+source_dir=$(cd "$source_dir" && pwd -P)
+mkdir -p "$data_dir"
+data_dir=$(cd "$data_dir" && pwd -P)
+case "$data_dir/" in
+  "$source_dir/"*) fail 'Configuration source must be separate from the runtime data directory.' ;;
+esac
+
+# Validate profile metadata on the developer machine before staging or copying.
+if [ "$staged" = false ]; then
+  node --input-type=module - "$source_dir/profiles" <<'JS'
+import { lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+const dir = process.argv[2];
+try {
+  if (!lstatSync(dir, { throwIfNoEntry: false })) process.exit(0);
+  if (!lstatSync(dir).isDirectory()) throw new Error(`${dir} is not a directory`);
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.')) continue;
+    if (!entry.isDirectory() || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(entry.name)) {
+      throw new Error(`Invalid profile directory: ${entry.name}`);
+    }
+    const path = join(dir, entry.name, 'profile.json');
+    const stat = lstatSync(path, { throwIfNoEntry: false });
+    if (!stat?.isFile()) throw new Error(`Missing regular file: ${path}`);
+    let profile;
+    try {
+      profile = JSON.parse(readFileSync(path, 'utf8'));
+    } catch {
+      throw new Error(`Could not read profile metadata: ${path}`);
+    }
+    if (profile?.id !== entry.name || typeof profile.name !== 'string' || !profile.name.trim()) {
+      throw new Error(`Expected profile ID ${entry.name} and a nonempty name in ${path}`);
+    }
+  }
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}
+JS
+fi
+
+ensure_dir() {
+  [ ! -L "$1" ] || fail "Cannot sync through a symbolic link: $1"
+  mkdir -p "$1"
+}
+
+copy_file() (
+  src=$1 dest=$2
+  [ ! -L "$src" ] && [ -f "$src" ] || fail "Not a regular configuration file: $src"
+  [ ! -L "$dest" ] && { [ ! -e "$dest" ] || [ -f "$dest" ]; } || fail "Not a regular destination file: $dest"
+  temp=$(mktemp "${dest%/*}/.config.XXXXXX")
+  trap 'rm -f "$temp"' EXIT
+  cp "$src" "$temp"
+  if [ "${3:-}" = executable ] && [ -x "$src" ]; then
+    chmod 700 "$temp"
+  else
+    chmod 600 "$temp"
+  fi
+  mv -f "$temp" "$dest"
+)
+
+copy_tree() (
+  src=$1 dest=$2
+  [ ! -L "$src" ] && [ -d "$src" ] || fail "Not a regular configuration directory: $src"
+  ensure_dir "$dest"
+  for entry in "$src"/* "$src"/.[!.]* "$src"/..?*; do
+    [ -e "$entry" ] || [ -L "$entry" ] || continue
+    name=${entry##*/}
+    case "$name" in .git|node_modules) continue ;; esac
+    if [ -d "$entry" ]; then
+      copy_tree "$entry" "$dest/$name"
+    else
+      copy_file "$entry" "$dest/$name" executable
+    fi
+  done
+)
+
+[ ! -L "$source_dir/shared" ] || fail 'The shared configuration directory cannot be a symbolic link.'
+for name in auth.json models.json settings.json; do
+  file="$source_dir/shared/$name"
+  [ -e "$file" ] || [ -L "$file" ] || continue
+  ensure_dir "$data_dir/shared"
+  copy_file "$file" "$data_dir/shared/$name"
+done
+
+for profile in "$source_dir"/profiles/*; do
+  [ -d "$profile" ] || continue
+  id=${profile##*/}
+  ensure_dir "$data_dir/profiles"
+  target="$data_dir/profiles/$id"
+  ensure_dir "$target"
+  for name in profile.json settings.json AGENTS.md SYSTEM.md APPEND_SYSTEM.md; do
+    [ -e "$profile/$name" ] || [ -L "$profile/$name" ] || continue
+    copy_file "$profile/$name" "$target/$name"
+  done
+  for name in extensions prompts skills themes workspace; do
+    [ -e "$profile/$name" ] || [ -L "$profile/$name" ] || continue
+    copy_tree "$profile/$name" "$target/$name"
+  done
+done
