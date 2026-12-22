@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-ROOT=$(cd "$HERE/../.." && pwd)
+ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+HELPERS="$ROOT/dev/helpers/haos"
 cd "$ROOT"
 
 DIR=${HAOS_DIR:-"$ROOT/.local/haos"}
@@ -159,12 +159,12 @@ wait_for() {
 configure_fixtures() {
   wait_for 'Home Assistant API' token_ready
   configure_demo
-  node "$HERE/fixtures.mjs" "$DIR" "$PORT"
+  node "$HELPERS/fixtures.mjs" "$DIR" "$PORT"
 }
 
 setup() {
   if [[ -f "$DIR/frozen" ]]; then
-    [[ -f "$DIR/demo-prepared" ]] || { echo 'This VM predates demo provisioning. Recreate it as described in dev/haos/README.md.' >&2; exit 1; }
+    [[ -f "$DIR/demo-prepared" ]] || { echo 'This VM predates demo provisioning. Recreate it as described in dev/README.md.' >&2; exit 1; }
     echo 'Preparation already complete.'
     if ! vm_running; then start_vm working; fi
     configure_fixtures
@@ -178,7 +178,7 @@ setup() {
   wait_for 'developer SSH' vm_ssh true
 
   if ! token_ready >/dev/null 2>&1; then
-    node "$HERE/onboard.mjs"
+    node "$HELPERS/onboard.mjs"
   else
     echo 'Existing API token verified.'
   fi
@@ -199,7 +199,7 @@ setup() {
 reset_vm() {
   require_stopped
   [[ -f "$DIR/frozen" && -f "$DIR/working.qcow2" ]] || { echo 'No working image.' >&2; exit 1; }
-  [[ -f "$DIR/demo-prepared" ]] || { echo 'This VM predates demo provisioning. Recreate it as described in dev/haos/README.md.' >&2; exit 1; }
+  [[ -f "$DIR/demo-prepared" ]] || { echo 'This VM predates demo provisioning. Recreate it as described in dev/README.md.' >&2; exit 1; }
   echo 'Deleting working VM data, including credentials.'
   rm "$DIR/working.qcow2"
   qemu-img create -f qcow2 -F qcow2 -b "$DIR/prepared.qcow2" "$DIR/working.qcow2"
@@ -224,18 +224,10 @@ sync_config() (
       sh \"\$stage/sync-config\" \"\$stage/config\" \"\$target\""
 )
 
-sync_app() {
-  [[ $REMOTE_DIR =~ ^/[a-zA-Z0-9_./-]+$ && $REMOTE_DIR != *..* ]] || { echo 'Invalid HAOS_LOCAL_APPS_DIR' >&2; exit 1; }
-  [[ $REMOTE_APP_DATA =~ ^/[a-zA-Z0-9_./-]+$ && $REMOTE_APP_DATA != *..* ]] || { echo 'Invalid HAOS_APP_DATA_DIR' >&2; exit 1; }
-
-  local build_context
+stage_app() (
   build_context=$(mktemp -d)
-  cp "$ROOT/package.json" "$ROOT/package-lock.json" "$build_context/"
-  mkdir -p "$build_context/apps" "$build_context/packages"
-  tar -C "$ROOT/apps" --exclude='node_modules' --exclude='dist' --exclude='data' -cf - . | tar -C "$build_context/apps" -xf -
-  tar -C "$ROOT/packages" --exclude='node_modules' --exclude='dist' -cf - . | tar -C "$build_context/packages" -xf -
-  rm -f "$build_context/apps/home-pi/config.yaml"
-  cp "$ROOT/apps/home-pi/Dockerfile" "$ROOT/apps/home-pi/config.yaml" "$ROOT/.dockerignore" "$build_context/"
+  trap 'rm -rf "$build_context"' EXIT
+  node "$ROOT/dev/helpers/haos-app-context.ts" "$build_context"
   # The validated remote path is intentionally expanded on the client.
   # shellcheck disable=SC2029
   tar -C "$build_context" -cf - . |
@@ -247,8 +239,13 @@ sync_app() {
       rm -rf '$REMOTE_DIR/home_pi'
       mv \"\$stage\" '$REMOTE_DIR/home_pi'
       trap - EXIT"
-  rm -rf "$build_context"
+)
 
+sync_app() {
+  [[ $REMOTE_DIR =~ ^/[a-zA-Z0-9_./-]+$ && $REMOTE_DIR != *..* ]] || { echo 'Invalid HAOS_LOCAL_APPS_DIR' >&2; exit 1; }
+  [[ $REMOTE_APP_DATA =~ ^/[a-zA-Z0-9_./-]+$ && $REMOTE_APP_DATA != *..* ]] || { echo 'Invalid HAOS_APP_DATA_DIR' >&2; exit 1; }
+
+  stage_app
   echo 'Refreshing app store...'
   vm_ssh 'ha store reload'
 
@@ -306,5 +303,5 @@ case ${1:-} in
   sync) sync_app; sync_integration; configure_fixtures ;;
   logs) vm_ssh 'ha apps logs -f local_home_pi' ;;
   ssh) shift; exec ssh "${SSH_OPTS[@]}" root@127.0.0.1 "$@" ;;
-  *) echo 'Usage: haos {setup VERSION|start|stop|status|reset|sync|logs|ssh [command...]}' >&2; exit 1 ;;
+  *) echo 'Usage: dev/haos {setup VERSION|start|stop|status|reset|sync|logs|ssh [command...]}' >&2; exit 1 ;;
 esac

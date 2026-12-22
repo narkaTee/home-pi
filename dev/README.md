@@ -1,10 +1,39 @@
 # Development helpers
 
-See [Development](../DEVELOPMENT.md) for shared configuration and local development. The [HAOS helper](haos/README.md) has its own guide for now.
+Run these commands from the repository root.
+
+## Developer configuration
+
+The helpers read `.local/configs/` by default. Set `HOME_PI_CONFIG_DIR` to use another source directory. Keep this source separate from runtime data.
+
+```text
+.local/configs/
+├── shared/
+│   ├── auth.json
+│   ├── models.json
+│   └── settings.json
+└── profiles/
+    └── ai-task/
+        ├── profile.json
+        ├── settings.json
+        └── SYSTEM.md
+```
+
+All shared files are optional. `auth.json` stores Pi provider credentials, `models.json` defines models and providers, and `settings.json` supplies `defaultProvider` and `defaultModel`. Each source profile needs a `profile.json` with an `id` matching its directory and a nonempty `name`.
+
+Sync overwrites matching files supplied by the source, including settings edited in the web UI. It does not delete files missing from the source or copy saved sessions. Use separate test credentials if an OAuth refresh might rotate a token you use elsewhere.
+
+## Local development
+
+Run `npm run dev` to start the backend and web UI, then open http://localhost:5173/. To start them separately, use `npm run dev:backend` and `npm run dev:frontend`.
+
+The backend listens on `127.0.0.1:8099` and syncs config into `.local/development/` at startup. Restarts triggered by source changes do not reapply the config.
+
+Overrides: `PI_SERVER_DATA_DIR`, `PI_SERVER_HOST` and `PORT`. Set `VITE_BACKEND_URL` if the backend is not at `http://127.0.0.1:8099`.
 
 ## Standalone container
 
-Requires Node.js and Podman. Run from the repository root:
+Requires Node.js and Podman.
 
 ```sh
 dev/standalone up      # Rebuild and restart
@@ -16,8 +45,35 @@ dev/standalone reset   # Delete development data after confirmation
 
 Open http://127.0.0.1:8099/. The server has no authentication and is bound to loopback.
 
-Each `up` copies [developer configuration](../DEVELOPMENT.md#developer-configuration) into `.local/standalone/`. Shared files and profile files supplied by the source overwrite matching files. Missing files leave existing copies unchanged, and sessions are not copied.
+Each `up` syncs config into `.local/standalone/`.
 
 To smoke-test packages, install `npm:@narkatee/pi-web-tools` under **Settings → Packages** for one profile, then start a new session. `web_fetch` works without a key. For `web_search`, export `BRAVE_SEARCH_API_KEY` from your local secret store before running `dev/standalone up`. The helper forwards the variable by name; it does not put the value in profile settings or on the command line. The key is available to the whole container process.
 
-Overrides: `HOME_PI_STANDALONE_DATA`, `HOME_PI_CONFIG_DIR`, `HOME_PI_STANDALONE_PORT`, `HOME_PI_STANDALONE_NAME` and `HOME_PI_STANDALONE_IMAGE`. Use the same values for each command.
+Overrides: `HOME_PI_STANDALONE_DATA`, `HOME_PI_STANDALONE_PORT`, `HOME_PI_STANDALONE_NAME` and `HOME_PI_STANDALONE_IMAGE`. Use the same values for each command.
+
+## HAOS development VM
+
+Requires QEMU/KVM, OVMF, curl, xz, mtools, OpenSSH, tar, Node.js and grep.
+
+```sh
+dev/haos setup 18.4  # Prepare and start the VM
+dev/haos sync        # Sync the app, integration, and demo fixtures
+dev/haos logs
+dev/haos ssh
+dev/haos stop
+dev/haos start
+dev/haos status
+dev/haos reset       # Delete working VM data without confirmation
+```
+
+Open http://127.0.0.1:18123/. New test accounts are `admin` / `admin` and `user` / `user`. The API token and SSH key are stored in `.local/haos/`.
+
+Setup enables Home Assistant's Demo integration, assigns **Bed Light** to **Bedroom** and **Kitchen Lights** to **Kitchen**, and exposes both to Assist. These are dummy lights, so they change state without controlling hardware. The assignments are saved before freezing the prepared image and restored by reset for newly prepared VMs.
+
+`sync` reapplies the two managed assignments and exposures on the running VM, including VMs prepared before the assignments were added. It does not update the frozen disk. If the disk predates the Demo integration entirely, you can still start it and run `sync`, but recreating it is required to use `setup` and `reset`. Stop it, move `.local/haos/` (or `HAOS_DIR`) aside to preserve its files, and run `setup` again.
+
+Each `sync` stages the app and installs `custom_components/home_pi/` into Home Assistant's `/config/custom_components/`. It restarts Core so **Home Pi** appears under **Settings → Devices & services → Add integration**. See the [integration setup instructions](../custom_components/home_pi/README.md) to enable Assist tools.
+
+Each `sync` also copies config into the app's `/data/agent/`.
+
+Defaults are 2 CPUs and 4096 MiB RAM. Overrides: `HAOS_CPUS`, `HAOS_MEMORY`, `HAOS_WEB_PORT`, `HAOS_SSH_PORT`, `HAOS_FIRMWARE`, `HAOS_DIR`, `HAOS_LOCAL_APPS_DIR` and `HAOS_APP_DATA_DIR`. Use the same values for each command.
