@@ -210,8 +210,8 @@ sync_config() (
   echo 'Syncing Pi development configuration...'
   stage=$(mktemp -d)
   trap 'rm -rf "$stage"' EXIT
-  sh "$ROOT/dev/sync-config" "$CONFIG_DIR" "$stage/config"
-  cp "$ROOT/dev/sync-config" "$stage/sync-config"
+  node "$ROOT/dev/helpers/prepare-config.ts" stage "$CONFIG_DIR" "$stage/config"
+  cp "$ROOT/dev/helpers/sync-config" "$stage/sync-config"
   # Send only the staged configuration, never the source tree or runtime data.
   tar -C "$stage" -cf - config sync-config |
     vm_ssh "set -eu
@@ -221,7 +221,7 @@ sync_config() (
       stage=\$(mktemp -d \"\$target/.config.XXXXXX\")
       trap 'rm -rf \"\$stage\"' EXIT
       tar -xf - -C \"\$stage\"
-      sh \"\$stage/sync-config\" --staged \"\$stage/config\" \"\$target\""
+      sh \"\$stage/sync-config\" \"\$stage/config\" \"\$target\""
 )
 
 sync_app() {

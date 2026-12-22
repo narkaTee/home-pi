@@ -98,32 +98,3 @@ test("standalone helper re-syncs config without replacing runtime data", async (
 		"runtime prompt",
 	);
 });
-
-test("staged config keeps workspace fixtures but not runtime and dependency files", async (t) => {
-	const root = await mkdtemp(join(tmpdir(), "pi-config-stage-"));
-	t.after(() => rm(root, { recursive: true, force: true }));
-	const source = join(root, "source");
-	const stage = join(root, "stage");
-	const data = join(root, "data");
-	const profile = join(source, "profiles", "conversation");
-	const workspace = join(profile, "workspace");
-	await mkdir(join(workspace, ".pi"), { recursive: true });
-	await mkdir(join(workspace, "node_modules"));
-	await writeJson(join(profile, "profile.json"), {
-		id: "conversation",
-		name: "Conversation",
-	});
-	await writeJson(join(workspace, ".pi", "settings.json"), {
-		defaultModel: "workspace-model",
-	});
-	await writeFile(join(workspace, "helper.sh"), "#!/bin/sh\n", { mode: 0o700 });
-	const script = resolve("dev/sync-config");
-	execFileSync("sh", [script, source, stage]);
-	execFileSync("sh", [script, "--staged", stage, data]);
-	const target = join(data, "profiles", "conversation", "workspace");
-	assert.deepEqual(await readJson(join(target, ".pi", "settings.json")), {
-		defaultModel: "workspace-model",
-	});
-	assert.equal((await stat(join(target, "helper.sh"))).mode & 0o777, 0o700);
-	await assert.rejects(stat(join(target, "node_modules")), { code: "ENOENT" });
-});

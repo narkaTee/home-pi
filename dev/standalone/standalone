@@ -18,7 +18,7 @@ case "${1:-}" in
     umask 077
     mkdir -p "$DATA_DIR"
     DATA_DIR="$(cd "$DATA_DIR" && pwd)"
-    sh "$ROOT/dev/sync-config" "$CONFIG_DIR" "$DATA_DIR"
+    node "$ROOT/dev/helpers/prepare-config.ts" sync "$CONFIG_DIR" "$DATA_DIR"
     : > "$DATA_DIR/.home-pi-standalone-data"
     "$ENGINE" build -f "$ROOT/apps/pi-server/Dockerfile" -t "$IMAGE" "$ROOT"
     if "$ENGINE" container exists "$NAME"; then

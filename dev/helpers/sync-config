@@ -1,0 +1,51 @@
+#!/bin/sh
+# Apply a bundle prepared on the developer machine. Also runs on the HAOS host.
+set -eu
+umask 077
+
+bundle=${1:?Usage: sync-config BUNDLE DESTINATION}
+data_dir=${2:?Usage: sync-config BUNDLE DESTINATION}
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+bundle=$(cd "$bundle" && pwd -P)
+mkdir -p "$data_dir"
+data_dir=$(cd "$data_dir" && pwd -P)
+case "$data_dir/" in
+  "$bundle/"*) fail 'Configuration bundle must be separate from the runtime data directory.' ;;
+esac
+
+copy_file() (
+  src=$1 dest=$2
+  [ ! -L "$src" ] && [ -f "$src" ] || fail "Not a regular bundle file: $src"
+  [ ! -L "$dest" ] && { [ ! -e "$dest" ] || [ -f "$dest" ]; } || fail "Not a regular destination file: $dest"
+  temp=$(mktemp "${dest%/*}/.config.XXXXXX")
+  trap 'rm -f "$temp"' EXIT
+  cp "$src" "$temp"
+  if [ -x "$src" ]; then
+    chmod 700 "$temp"
+  else
+    chmod 600 "$temp"
+  fi
+  mv -f "$temp" "$dest"
+)
+
+copy_tree() (
+  src=$1 dest=$2
+  [ ! -L "$src" ] && [ -d "$src" ] || fail "Not a regular bundle directory: $src"
+  [ ! -L "$dest" ] || fail "Cannot sync through a symbolic link: $dest"
+  mkdir -p "$dest"
+  for entry in "$src"/* "$src"/.[!.]* "$src"/..?*; do
+    [ -e "$entry" ] || [ -L "$entry" ] || continue
+    if [ -d "$entry" ]; then
+      copy_tree "$entry" "$dest/${entry##*/}"
+    else
+      copy_file "$entry" "$dest/${entry##*/}"
+    fi
+  done
+)
+
+copy_tree "$bundle" "$data_dir"

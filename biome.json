@@ -10,6 +10,7 @@
 		"includes": [
 			"biome.json",
 			"package.json",
+			"dev/**/*.ts",
 			"apps/*/package.json",
 			"apps/*/tsconfig*.json",
 			"apps/*/src/**",
