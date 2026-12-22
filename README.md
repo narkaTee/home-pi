@@ -30,7 +30,7 @@ Pi reads profile settings from the agent directory and project settings from the
 | [`packages/pi-web`](packages/pi-web/) | Builds the browser interface as static assets and connects to pi-server. |
 | [`apps/home-pi`](apps/home-pi/) | Composes the server and frontend for the Home Assistant add-on. |
 | [`apps/pi-server`](apps/pi-server/) | Runs the shared server and frontend as a standalone app. |
-| [`custom_components/home_pi`](custom_components/home_pi/) | Connects Home Assistant to the home-pi app or standalone pi-server container. Provides a conversation client, with AI task support coming soon. |
+| [`custom_components/home_pi`](custom_components/home_pi/) | Connects Home Assistant to the home-pi app or standalone pi-server container. Provides a conversation client and AI tasks for text and structured data. |
 
 ### Core design goals
 

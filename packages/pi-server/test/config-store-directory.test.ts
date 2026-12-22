@@ -9,6 +9,36 @@ import {
 	ProfileNotFound,
 } from "../src/config-store/index.js";
 
+test("directory store seeds only missing app profiles", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "config-store-seeds-"));
+	t.after(() => rm(root, { force: true, recursive: true }));
+	const store = new DirectoryConfigStore(root, [
+		{ id: "conversation", name: "Conversation" },
+		{ id: "ai-task", name: "AI Task" },
+	]);
+	await store.init();
+	assert.equal(store.defaultProfileId, "conversation");
+	assert.deepEqual(
+		(await store.listProfiles()).map(({ id }) => id),
+		["conversation", "ai-task"],
+	);
+	const { revision } = await store.readProfileSettings("ai-task");
+	await store.saveProfileSettings(
+		"ai-task",
+		{ defaultModel: "custom" },
+		revision,
+	);
+	await store.updateProfile("ai-task", "My task");
+	await store.deleteProfile("conversation");
+	await store.init();
+	assert.equal((await store.getProfile("conversation")).name, "Conversation");
+	assert.equal((await store.getProfile("ai-task")).name, "My task");
+	assert.deepEqual((await store.readProfileSettings("ai-task")).settings, {
+		defaultModel: "custom",
+	});
+	assert.ok((await stat(store.workspaceDir("ai-task"))).isDirectory());
+});
+
 test("directory store resolves private workspaces lazily", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "config-store-directory-"));
 	t.after(() => rm(root, { force: true, recursive: true }));

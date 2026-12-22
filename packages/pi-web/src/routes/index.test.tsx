@@ -197,6 +197,30 @@ test("watches sessions and renders partial responses and tool activity", async (
 	expect(screen.queryByText("Partial")).not.toBeInTheDocument();
 });
 
+test("selects the first app profile when there is no default profile", async () => {
+	vi.stubGlobal(
+		"fetch",
+		vi.fn(async (path: string) => {
+			if (path === "api/editor") return reply({ enabled: true });
+			if (path === "api/profiles")
+				return reply([
+					{ id: "conversation", name: "Conversation" },
+					{ id: "ai-task", name: "AI Task" },
+				]);
+			return reply({}, 404);
+		}),
+	);
+	render(() => <App />);
+	await waitFor(() =>
+		expect(screen.getByLabelText("Profile")).toHaveValue("conversation"),
+	);
+	await waitFor(() =>
+		expect(sockets[0].commands).toContainEqual(
+			expect.objectContaining({ op: "watch", profileId: "conversation" }),
+		),
+	);
+});
+
 test("reconnects and reloads the selected session without replaying a turn", async () => {
 	render(() => <App />);
 	const button = await screen.findByRole("button", { name: "New session" });

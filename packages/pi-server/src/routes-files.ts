@@ -21,8 +21,9 @@ export function registerFileRoutes(
 
 			try {
 				if (req.params.name === "settings.json") {
-					const { settings, revision } =
-						await store.readProfileSettings("default");
+					const { settings, revision } = await store.readProfileSettings(
+						store.defaultProfileId ?? "default",
+					);
 					return reply.header("ETag", revision).send(settings);
 				}
 				return reply
@@ -43,7 +44,7 @@ export function registerFileRoutes(
 			try {
 				if (req.params.name === "settings.json") {
 					const revision = await store.saveProfileSettings(
-						"default",
+						store.defaultProfileId ?? "default",
 						req.body,
 						req.headers["if-match"],
 					);

@@ -15,7 +15,7 @@ HOME_PI_STANDALONE=1 npm run dev
 
 Open http://127.0.0.1:8099/. From the repository root, `npm run check` and `npm test` run the workspace checks. For the HAOS development VM, `dev/haos/haos sync` stages the workspace packages and builds the app with Supervisor. Copying only this app directory is not sufficient for a Supervisor build.
 
-The data directory defaults to `/data/agent` (or `./data` in standalone mode), configurable with `HOME_PI_AGENT_DIR`. It contains `shared/auth.json`, `shared/models.json` and optional `shared/settings.json` for global `defaultProvider` and `defaultModel`, plus `profiles/<id>/profile.json` and native Pi configuration such as `settings.json`, `SYSTEM.md`, and `extensions/`. The default profile has ID `default`. New profiles start with `defaultTools: []` and no profile extensions.
+The data directory defaults to `/data/agent` (or `./data` in standalone mode), configurable with `HOME_PI_AGENT_DIR`. It contains `shared/auth.json`, `shared/models.json` and optional `shared/settings.json` for global `defaultProvider` and `defaultModel`, plus `profiles/<id>/profile.json` and native Pi configuration such as `settings.json`, `SYSTEM.md`, and `extensions/`. At startup the app creates the `conversation` (Conversation) and `ai-task` (AI Task) profiles if missing. It does not overwrite existing profiles. New profiles start with `defaultTools: []` and no profile extensions.
 
 Each profile runs Pi from its own persistent `profiles/<id>/workspace/` directory. The workspace is trusted: Pi can load its `.pi/settings.json`, `.pi/extensions/`, and applicable `AGENTS.md` files, which may enable capabilities. Extensions run with the server's privileges. Project settings override profile settings, which override shared model defaults. Other fields in shared settings have no global effect. Configuration changes apply to new sessions.
 
@@ -27,4 +27,4 @@ For `pi-web-tools`, set **Brave Search API key** (`brave_search_api_key`) in the
 
 Local package paths are disabled in the panel unless `PI_PACKAGE_LOCAL_ROOT` names an explicitly exposed directory inside the server environment. Use a server path within that directory, not a path on the browser's machine. This restriction is for the package installer, not a sandbox for trusted profile or workspace configuration.
 
-This layout does not automatically migrate the previous top-level configuration files. Move credentials and models into `shared/`, and transfer model settings and prompts into the default profile before using existing configurations.
+This layout does not automatically migrate the previous top-level configuration files. Move credentials and models into `shared/`, and transfer model settings and prompts into the appropriate profile before using existing configurations.

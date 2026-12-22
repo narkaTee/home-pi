@@ -37,7 +37,7 @@ await app.listen({ host: "127.0.0.1", port: 8099 });
 
 A profile is a normal Pi agent directory paired with a workspace. You can manage native Pi files such as `settings.json`, `SYSTEM.md`, `extensions/`, and workspace `.pi/` configuration with an editor or configuration management tool. You don't need the server API or web UI to edit those files. The server manages the profile's ID and name in `profile.json`.
 
-`store.init()` creates the `default` profile. Each profile gets a private workspace and its own session history:
+`store.init()` creates the `default` profile when the app does not supply a list. Pass an array of `{ id, name }` profiles as the second `DirectoryConfigStore` constructor argument to seed a different set. Existing profiles are not overwritten. Each profile gets a private workspace and its own session history:
 
 ```text
 pi-data/
@@ -87,7 +87,7 @@ If-Match: "REVISION"
 {"defaultTools":["read"]}
 ```
 
-If the settings changed since the read, the server returns `412 Precondition Failed`. Reload before retrying. `/api/files/settings.json` is an alias for the default profile's settings and uses the same revision. `/api/files/auth.json`, `/api/files/models.json`, and `/api/files/shared-settings.json` address the shared configuration files.
+If the settings changed since the read, the server returns `412 Precondition Failed`. Reload before retrying. `/api/files/settings.json` is an alias for the first seeded profile's settings and uses the same revision. `/api/files/auth.json`, `/api/files/models.json`, and `/api/files/shared-settings.json` address the shared configuration files.
 
 ### Packages
 

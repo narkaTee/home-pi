@@ -41,7 +41,15 @@ export class DirectoryConfigStore implements ConfigStore {
 			if (this.settingsWrites.get(id) === done) this.settingsWrites.delete(id);
 		}
 	}
-	constructor(readonly dir: string) {}
+	constructor(
+		readonly dir: string,
+		private readonly defaultProfiles: readonly ProfileMetadata[] = [
+			{ id: "default", name: "Default" },
+		],
+	) {}
+	get defaultProfileId() {
+		return this.defaultProfiles[0]?.id;
+	}
 	get sharedDir() {
 		return join(this.dir, "shared");
 	}
@@ -69,12 +77,14 @@ export class DirectoryConfigStore implements ConfigStore {
 	async init() {
 		await mkdir(this.sharedDir, { recursive: true, mode: 0o700 });
 		await mkdir(join(this.dir, "profiles"), { recursive: true, mode: 0o700 });
-		try {
-			await this.createProfile("Default", "default");
-		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+		for (const { id, name } of this.defaultProfiles) {
+			try {
+				await this.createProfile(name, id);
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+			}
+			await mkdir(this.workspaceDir(id), { recursive: true, mode: 0o700 });
 		}
-		await mkdir(this.workspaceDir("default"), { recursive: true, mode: 0o700 });
 	}
 	async createProfile(
 		name: string,
@@ -125,10 +135,16 @@ export class DirectoryConfigStore implements ConfigStore {
 		const entries = await readdir(join(this.dir, "profiles"), {
 			withFileTypes: true,
 		});
-		return Promise.all(
+		const profiles = await Promise.all(
 			entries
 				.filter((entry) => entry.isDirectory())
 				.map((entry) => this.getProfile(entry.name)),
+		);
+		const order = new Map(
+			this.defaultProfiles.map(({ id }, index) => [id, index]),
+		);
+		return profiles.sort(
+			(a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity),
 		);
 	}
 	async updateProfile(id: string, name: string): Promise<ProfileMetadata> {

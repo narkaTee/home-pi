@@ -58,10 +58,11 @@ export default function Conversation(props: {
 		() =>
 			state.connection() === "connected" &&
 			!state.working() &&
-			state.profile() !== "default" &&
-			!props.profiles.some((profile) => profile.id === state.profile()),
-		(missing) => {
-			if (missing) queueMicrotask(() => void state.changeProfile("default"));
+			!props.profiles.some((profile) => profile.id === state.profile())
+				? props.profiles[0]?.id
+				: undefined,
+		(fallback) => {
+			if (fallback) queueMicrotask(() => void state.changeProfile(fallback));
 		},
 	);
 	return (

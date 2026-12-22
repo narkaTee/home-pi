@@ -25,6 +25,7 @@ export class ProfileNotFound extends Error {
 }
 
 export interface ConfigStore {
+	readonly defaultProfileId?: string;
 	read(name: string): Promise<string>;
 	save(name: string, value: unknown): Promise<void>;
 	listProfiles(): Promise<ProfileMetadata[]>;

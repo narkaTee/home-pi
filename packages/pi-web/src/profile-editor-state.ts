@@ -106,7 +106,7 @@ export function createProfileEditor() {
 		(state) => {
 			if (state !== "allowed") return;
 			const list = untrack(profiles);
-			const first = list.find((item) => item.id === "default") ?? list[0];
+			const first = list[0];
 			if (first) void select(first.id, list, true);
 		},
 	);
@@ -236,7 +236,9 @@ export function createProfileEditor() {
 		try {
 			await api(profilePath(currentId), { method: "DELETE" });
 			setId(null);
-			await select("default", await refreshProfiles(), true);
+			const list = await refreshProfiles();
+			if (list[0]) await select(list[0].id, list, true);
+			else setStatus("");
 		} catch (error) {
 			reportError(error);
 		} finally {

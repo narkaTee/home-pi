@@ -32,6 +32,10 @@ if (!standalone) {
 }
 const store = new DirectoryConfigStore(
 	process.env.HOME_PI_AGENT_DIR || (standalone ? "./data" : "/data/agent"),
+	[
+		{ id: "conversation", name: "Conversation" },
+		{ id: "ai-task", name: "AI Task" },
+	],
 );
 
 await store.init();
