@@ -2,7 +2,11 @@ import websocket from "@fastify/websocket";
 import type { FastifyInstance } from "fastify";
 import type { AccessPolicy, Operation } from "./access-policy.js";
 import { InvalidProfileId, ProfileNotFound } from "./config-store/index.js";
-import type { SessionEvent, SessionService } from "./session-service.js";
+import type {
+	SessionEvent,
+	SessionService,
+	TurnImage,
+} from "./session-service.js";
 import {
 	createTurnBridge,
 	InvalidRemoteToolOffer,
@@ -35,6 +39,7 @@ const operations = {
 const identifiers = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
 const errors = new Set([
 	"INVALID_INPUT",
+	"IMAGE_INPUT_UNSUPPORTED",
 	"FORBIDDEN",
 	"PROFILE_BUSY",
 	"SESSION_BUSY",
@@ -43,12 +48,43 @@ const errors = new Set([
 	"SERVER_SHUTDOWN",
 ]);
 
+const maxImageBytes = 10 * 1024 * 1024;
+const imageMimeTypes = new Set([
+	"image/jpeg",
+	"image/png",
+	"image/gif",
+	"image/webp",
+]);
+
+function parseTurnImages(value: unknown): TurnImage[] | undefined {
+	if (value === undefined) return;
+	if (!Array.isArray(value) || value.length > 8)
+		throw new Error("INVALID_INPUT");
+	let remaining = maxImageBytes;
+	return value.map((image: unknown) => {
+		if (!image || typeof image !== "object") throw new Error("INVALID_INPUT");
+		const { data, mimeType } = image as Record<string, unknown>;
+		if (
+			typeof mimeType !== "string" ||
+			!imageMimeTypes.has(mimeType) ||
+			typeof data !== "string"
+		)
+			throw new Error("INVALID_INPUT");
+		const bytes = Buffer.from(data, "base64");
+		remaining -= bytes.length;
+		if (!bytes.length || remaining < 0 || bytes.toString("base64") !== data)
+			throw new Error("INVALID_INPUT");
+		return { type: "image", mimeType, data };
+	});
+}
+
 export async function registerSessionRoutes(
 	app: FastifyInstance,
 	service: SessionSocketService,
 	access: AccessPolicy,
 ) {
-	await app.register(websocket, { options: { maxPayload: 1024 * 1024 } });
+	// Allow for base64 expansion and the rest of the turn command.
+	await app.register(websocket, { options: { maxPayload: 16 * 1024 * 1024 } });
 	app.get(
 		"/api/sessions/ws",
 		{
@@ -200,15 +236,17 @@ export async function registerSessionRoutes(
 						case "delete":
 							await service.deleteSession(profileId, session);
 							break;
-						case "turn":
+						case "turn": {
 							if (typeof text !== "string" || !text.trim())
 								throw new Error("INVALID_INPUT");
 							if (command.assist === undefined) {
-								await service.startTurn(profileId, session, text);
+								await service.startTurn(profileId, session, text, {
+									images: parseTurnImages(command.images),
+								});
 								break;
 							}
 							if (!canBridgeTools) throw new Error("FORBIDDEN");
-							if (bridge || !attached.has(key))
+							if (command.images !== undefined || bridge || !attached.has(key))
 								throw new Error("INVALID_INPUT");
 							bridge = createTurnBridge(
 								parseTurnTools(command.assist),
@@ -216,12 +254,15 @@ export async function registerSessionRoutes(
 								send,
 							);
 							try {
-								await service.startTurn(profileId, session, text, bridge);
+								await service.startTurn(profileId, session, text, {
+									tools: bridge,
+								});
 							} catch (error) {
 								bridge.close();
 								throw error;
 							}
 							break;
+						}
 						case "tool_result":
 							if (!canBridgeTools) throw new Error("FORBIDDEN");
 							if (!bridge?.accept(command)) throw new Error("INVALID_INPUT");

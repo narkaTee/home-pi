@@ -12,6 +12,10 @@ import {
 import type { ConfigStore } from "./config-store/index.js";
 import type { ProfileActivity } from "./profile-activity.js";
 
+export type TurnImage = NonNullable<
+	NonNullable<Parameters<PiSession["prompt"]>[1]>["images"]
+>[number];
+
 export interface SessionEvent {
 	type:
 		| "session_event"
@@ -299,7 +303,7 @@ export class SessionService {
 		profileId: string,
 		sessionId: string,
 		text: string,
-		tools?: TurnTools,
+		{ tools, images }: { tools?: TurnTools; images?: TurnImage[] } = {},
 	) {
 		if (!text.trim()) throw new Error("INVALID_INPUT");
 		await this.openSession(profileId, sessionId);
@@ -309,6 +313,8 @@ export class SessionService {
 		if (!entry) throw new Error("SESSION_LOST");
 		if (entry.busy || this.deletingSessions.has(key))
 			throw new Error("SESSION_BUSY");
+		if (images?.length && !entry.session.model?.input.includes("image"))
+			throw new Error("IMAGE_INPUT_UNSUPPORTED");
 		const release = this.activity.beginSession(profileId);
 		entry.busy = true;
 		clearTimeout(entry.idleTimer);
@@ -326,7 +332,10 @@ export class SessionService {
 					sessionId,
 					busy: true,
 				});
-				await entry.session.prompt(text);
+				await entry.session.prompt(
+					text,
+					images?.length ? { images } : undefined,
+				);
 				const last = entry.session.messages.at(-1);
 				if (last?.role === "assistant" && last.stopReason === "aborted")
 					outcome = { status: "aborted" };

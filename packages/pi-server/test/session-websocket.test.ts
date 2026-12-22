@@ -46,6 +46,8 @@ test("WebSocket coordinates discovery, attachment and live turns", {
 	const turn = new Promise<void>((resolve) => {
 		finish = resolve;
 	});
+	const inputs = ["text"];
+	let promptImages: unknown;
 	const { sessions: service } = createPiServices(store, {
 		sessionFactory: async () => {
 			let emit: (event: unknown) => void = () => {};
@@ -56,7 +58,9 @@ test("WebSocket coordinates discovery, attachment and live turns", {
 				subscribe: (listener: typeof emit) => {
 					emit = listener;
 				},
-				prompt: async () => {
+				model: { input: inputs },
+				prompt: async (_text: string, options?: { images?: unknown }) => {
+					promptImages = options?.images;
 					emit({ type: "message_update" });
 					await turn;
 				},
@@ -143,7 +147,46 @@ test("WebSocket coordinates discovery, attachment and live turns", {
 			ok: false,
 			error: "FORBIDDEN",
 		});
-		client.send("run", "turn", { ...target, text: "hello" });
+		const image = { mimeType: "image/png", data: "aW1hZ2U=" };
+		for (const images of [
+			[{ ...image, mimeType: "application/pdf" }],
+			[{ ...image, data: "not base64" }],
+			[
+				{
+					...image,
+					data: Buffer.alloc(10 * 1024 * 1024 + 1).toString("base64"),
+				},
+			],
+		]) {
+			client.send("invalid", "turn", { ...target, text: "hello", images });
+			assert.deepEqual(await client.next(), {
+				kind: "response",
+				id: "invalid",
+				ok: false,
+				error: "INVALID_INPUT",
+			});
+		}
+		client.send("unsupported", "turn", {
+			...target,
+			text: "hello",
+			images: [image],
+		});
+		assert.deepEqual(await client.next(), {
+			kind: "response",
+			id: "unsupported",
+			ok: false,
+			error: "IMAGE_INPUT_UNSUPPORTED",
+		});
+		inputs.push("image");
+		const maxImage = {
+			...image,
+			data: Buffer.alloc(10 * 1024 * 1024).toString("base64"),
+		};
+		client.send("run", "turn", {
+			...target,
+			text: "hello",
+			images: [maxImage],
+		});
 		assert.deepEqual(await observer.next(), {
 			kind: "event",
 			type: "session_updated",
@@ -163,6 +206,7 @@ test("WebSocket coordinates discovery, attachment and live turns", {
 			id: "run",
 			ok: true,
 		});
+		assert.deepEqual(promptImages, [{ type: "image", ...maxImage }]);
 		sockets[1].terminate();
 		assert.equal(service.sessionSnapshot("default", "pi-id").busy, true);
 		finish();
