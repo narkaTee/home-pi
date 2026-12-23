@@ -1,7 +1,8 @@
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 import type { Profile } from "../api";
 import type { createConversationState } from "../conversation-state";
 import { imageMimeTypes, type Message } from "../session-client";
+import ImagePrompt from "./ImagePrompt";
 import Prompt from "./Prompt";
 
 function TranscriptMessage(props: { message: Message; partial?: boolean }) {
@@ -72,6 +73,33 @@ export default function Conversation(props: {
 	const state = props.state;
 	const [diagnosticsOpen, setDiagnosticsOpen] = createSignal(false);
 	const connected = () => state.connection() === "connected";
+	let discovery: AbortController | undefined;
+	onCleanup(() => discovery?.abort());
+	createEffect(
+		() =>
+			connected() && props.profiles.some(({ id }) => id === state.profile())
+				? state.profile()
+				: undefined,
+		(id) => {
+			discovery?.abort();
+			if (id) {
+				discovery = new AbortController();
+				void state.loadCapabilities(id, discovery.signal);
+			}
+		},
+	);
+	const capabilityNotice = () => {
+		if (state.capabilityError()) return state.capabilityError();
+		if (state.capabilities()?.status === "unavailable")
+			return "The configured profile model is unavailable.";
+		if (state.capabilities()?.status === "ambiguous")
+			return "The configured model matches both chat and image generation.";
+		return connected() &&
+			!state.capabilities() &&
+			props.profiles.some(({ id }) => id === state.profile())
+			? "Checking profile capabilities…"
+			: "";
+	};
 	const DeleteSessionButton = () => (
 		<button
 			type="button"
@@ -115,14 +143,26 @@ export default function Conversation(props: {
 					</select>
 					<div class="list-heading">
 						<h3>Sessions</h3>
-						<button
-							type="button"
-							class="secondary"
-							disabled={state.connection() !== "connected" || state.working()}
-							onClick={state.create}
-						>
-							New session
-						</button>
+						<Show when={state.chatEnabled()}>
+							<button
+								type="button"
+								class="secondary"
+								disabled={!connected() || state.working()}
+								onClick={state.create}
+							>
+								New session
+							</button>
+						</Show>
+						<Show when={state.imageEnabled() && state.session()}>
+							<button
+								type="button"
+								class="secondary"
+								disabled={!connected() || state.working()}
+								onClick={state.newImage}
+							>
+								New image
+							</button>
+						</Show>
 					</div>
 					<ul class="profile-list">
 						<For each={state.sessions()} fallback={<li>No sessions</li>}>
@@ -160,10 +200,34 @@ export default function Conversation(props: {
 							{state.error()}
 						</p>
 					</Show>
+					<Show when={capabilityNotice()}>
+						<p class="status" role="status">
+							{capabilityNotice()}
+						</p>
+					</Show>
 					<Show
 						when={state.session()}
 						fallback={
-							<p>Select or create a session to start a conversation.</p>
+							<Show
+								when={state.imageEnabled()}
+								fallback={
+									<Show when={state.chatEnabled()}>
+										<p>Select or create a session to start a conversation.</p>
+									</Show>
+								}
+							>
+								<ImagePrompt
+									value={state.draft()}
+									images={state.images()}
+									imageInput={state.imageInput()}
+									connected={connected()}
+									working={state.working()}
+									onInput={state.setDraft}
+									onAddImages={state.addImages}
+									onRemoveImage={state.removeImage}
+									onGenerate={state.generateImage}
+								/>
+							</Show>
 						}
 					>
 						<section aria-label="Transcript">
@@ -198,10 +262,12 @@ export default function Conversation(props: {
 							</section>
 						</Show>
 						<Show
-							when={!state.readOnly()}
+							when={!state.readOnly() && state.chatEnabled()}
 							fallback={
 								<>
-									<p>Image task history is view only.</p>
+									<Show when={state.readOnly()}>
+										<p>Image task history is view only.</p>
+									</Show>
 									<div class="actions">
 										<DeleteSessionButton />
 									</div>
@@ -211,6 +277,7 @@ export default function Conversation(props: {
 							<Prompt
 								value={state.draft()}
 								images={state.images()}
+								imageInput={state.imageInput()}
 								connected={connected()}
 								working={state.working()}
 								busy={state.busy()}

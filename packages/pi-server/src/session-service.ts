@@ -405,6 +405,7 @@ export class SessionService {
 			profileId,
 			sessionId,
 			busy: entry.busy,
+			imageInput: entry.session.model?.input.includes("image") ?? false,
 			messages: entry.session.sessionManager
 				.getBranch()
 				.flatMap((item) => (item.type === "message" ? [item.message] : [])),

@@ -1,3 +1,4 @@
+import { getProfileCapabilities } from "@home-pi/pi-runtime";
 import type { ConfigStore } from "./config-store/index.js";
 import type { ProfileActivity } from "./profile-activity.js";
 
@@ -19,6 +20,13 @@ export class ProfileService {
 
 	getProfile(id: string) {
 		return this.store.getProfile(id);
+	}
+
+	async getCapabilities(id: string) {
+		const profile = await this.store.resolveProfile(id, {
+			ensureWorkspace: false,
+		});
+		return getProfileCapabilities(profile);
 	}
 
 	createProfile(name: string) {

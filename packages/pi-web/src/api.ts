@@ -2,6 +2,18 @@ export interface Profile {
 	id: string;
 	name: string;
 }
+export type ProfileCapabilities =
+	| {
+			status: "ready";
+			model?: { provider: string; id: string };
+			capabilities: {
+				chat: boolean;
+				generateImage: boolean;
+				imageInput: boolean;
+			};
+	  }
+	| { status: "unavailable" | "ambiguous" };
+
 export async function api<T = unknown>(
 	path: string,
 	options: RequestInit = {},

@@ -102,6 +102,12 @@ Content-Type: application/json
 
 Use the source from the list for `POST .../update` and `POST .../remove`. Package commands return the updated list as `{ packages: [...] }` and do not require a profile settings revision. Server-local paths are disabled unless the host passes `localPackageRoot` to `createPiServices()`. Install only trusted packages and start a fresh session to load package changes.
 
+### Profile capabilities
+
+`GET /api/profiles/:id/capabilities` reports which operations Home Pi can run for the profile. It uses the project, profile, and shared model settings, then checks the configured model against Pi's catalog. A ready response includes `capabilities` with `chat`, `generateImage`, and `imageInput` flags, plus the provider and model ID when a model is configured. A profile with no model settings uses Pi's automatic chat selection. Chat snapshots report whether the active model accepts image input.
+
+An explicitly configured model that is unavailable or matches both the chat and image catalogs is reported as `unavailable` or `ambiguous`. The server does not substitute a chat model for an image profile.
+
 ### Sessions over WebSocket
 
 Connect to `ws://127.0.0.1:8099/api/sessions/ws`. Send JSON commands with a request `id`. The server responds with `{ kind: "response", id, ok, result }` or `{ kind: "response", id, ok: false, error }`. Session events arrive separately with `kind: "event"`.

@@ -1,15 +1,20 @@
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	createAgentSession,
 	DefaultResourceLoader,
-	ModelRuntime,
+	type ModelRuntime,
 	SessionManager,
-	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import type { Profile } from "./profile.js";
+import {
+	createModelRuntime,
+	loadProfileSettings,
+	resolveProfileModel,
+} from "./profile-model.js";
 
 export type { Profile } from "./profile.js";
+export { getProfileCapabilities } from "./profile-model.js";
 export {
 	type PackageAction,
 	PackageRequestError,
@@ -20,37 +25,6 @@ export {
 export type PiSession = Awaited<
 	ReturnType<typeof createAgentSession>
 >["session"];
-
-async function sharedModelDefaults(sharedDir: string) {
-	const path = join(sharedDir, "settings.json");
-	let content: string;
-	try {
-		content = await readFile(path, "utf8");
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
-		throw error;
-	}
-	let value: unknown;
-	try {
-		value = JSON.parse(content);
-	} catch {
-		throw new Error(`Invalid JSON in ${path}`);
-	}
-	if (!value || typeof value !== "object" || Array.isArray(value))
-		throw new Error(`Expected a JSON object in ${path}`);
-	const settings = value as Record<string, unknown>;
-	for (const key of ["defaultProvider", "defaultModel"] as const) {
-		if (
-			settings[key] !== undefined &&
-			(typeof settings[key] !== "string" || !settings[key].trim())
-		)
-			throw new Error(`${key} in ${path} must be a non-empty string`);
-	}
-	return {
-		defaultProvider: settings.defaultProvider as string | undefined,
-		defaultModel: settings.defaultModel as string | undefined,
-	};
-}
 
 /** Lists Pi sessions stored under a profile without loading their runtimes. */
 export async function listSessions(profile: Profile) {
@@ -91,14 +65,6 @@ type ImageInput = Extract<
 const imageSessionKind = "image-generation" as const;
 const kindEntry = "home-pi:session-kind";
 const resultEntry = "home-pi:image-result";
-
-function createModelRuntime(sharedDir: string, signal?: AbortSignal) {
-	return ModelRuntime.create({
-		authPath: join(sharedDir, "auth.json"),
-		modelsPath: join(sharedDir, "models.json"),
-		signal,
-	});
-}
 
 export async function createImageSession(
 	profile: Profile,
@@ -170,29 +136,17 @@ export async function generateProfileImage(
 	images: ImageInput[],
 	signal: AbortSignal,
 ) {
-	const settings = SettingsManager.create(profile.cwd, profile.profileDir, {
-		projectTrusted: true,
-	});
-	const errors = settings.drainErrors();
-	if (errors.length) throw errors[0].error;
-	// Require a configured image model, rather than inheriting the shared chat default.
-	const provider = settings.getDefaultProvider();
-	const modelId = settings.getDefaultModel();
-	if (!provider || !modelId) throw new Error("IMAGE_MODEL_UNAVAILABLE");
 	const runtime = await createModelRuntime(profile.sharedDir, signal);
 	try {
-		// Radius image models are discovered from the authenticated catalog.
-		if (provider === "radius")
-			await runtime.refresh({
-				providers: [provider],
-				allowNetwork: true,
-				signal,
-			});
-		const models = await runtime.getAvailableOfType("image", provider, {
+		const resolved = await resolveProfileModel(
+			profile,
+			loadProfileSettings(profile),
+			runtime,
 			signal,
-		});
-		const model = models.find(({ id }) => id === modelId);
-		if (!model) throw new Error("IMAGE_MODEL_UNAVAILABLE");
+		);
+		if (resolved.status === "ambiguous") throw new Error("MODEL_AMBIGUOUS");
+		if (resolved.status !== "image") throw new Error("IMAGE_MODEL_UNAVAILABLE");
+		const { model } = resolved;
 		if (images.length && !model.input.includes("image"))
 			throw new Error("IMAGE_INPUT_UNSUPPORTED");
 		const result = await runtime.generateImages(
@@ -216,12 +170,23 @@ export async function createSession(
 	options: { sessionId?: string } = {},
 ): Promise<PiSession> {
 	const { profileDir, sharedDir, cwd } = profile;
-	const defaults = await sharedModelDefaults(sharedDir);
-	const modelRuntime = await createModelRuntime(sharedDir);
-	// The configured workspace is trusted: Pi may load its project resources.
-	const settingsManager = SettingsManager.create(cwd, profileDir, {
-		projectTrusted: true,
-	});
+	const signal = AbortSignal.timeout(8000);
+	const modelRuntime = await createModelRuntime(sharedDir, signal);
+	const settingsManager = loadProfileSettings(profile);
+	const resolved = await resolveProfileModel(
+		profile,
+		settingsManager,
+		modelRuntime,
+		signal,
+	).finally(() => modelRuntime.settleCredentialWrites());
+	if (resolved.status === "image") throw new Error("CHAT_MODEL_REQUIRED");
+	if (resolved.status === "ambiguous") throw new Error("MODEL_AMBIGUOUS");
+	if (resolved.status === "unavailable") throw new Error("MODEL_UNAVAILABLE");
+	if (resolved.status === "chat")
+		settingsManager.applyOverrides({
+			defaultProvider: resolved.model.provider,
+			defaultModel: resolved.model.id,
+		});
 	const turnTools = createTurnToolExtension();
 	const resourceLoader = new DefaultResourceLoader({
 		cwd,
@@ -232,17 +197,6 @@ export async function createSession(
 	await resourceLoader.reload();
 	const errors = settingsManager.drainErrors();
 	if (errors.length) throw errors[0].error;
-	// Apply only missing model fields after Pi merges profile and project settings.
-	settingsManager.applyOverrides({
-		...(settingsManager.getDefaultProvider() === undefined &&
-		defaults.defaultProvider !== undefined
-			? { defaultProvider: defaults.defaultProvider }
-			: {}),
-		...(settingsManager.getDefaultModel() === undefined &&
-		defaults.defaultModel !== undefined
-			? { defaultModel: defaults.defaultModel }
-			: {}),
-	});
 	const extensionErrors = resourceLoader.getExtensions().errors;
 	if (extensionErrors.length)
 		throw new Error(
@@ -263,6 +217,10 @@ export async function createSession(
 		settingsManager,
 		resourceLoader,
 		sessionManager,
+		model:
+			!options.sessionId && resolved.status === "chat"
+				? resolved.model
+				: undefined,
 	});
 	try {
 		await session.bindExtensions({});

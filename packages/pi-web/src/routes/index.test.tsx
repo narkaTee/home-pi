@@ -9,6 +9,7 @@ import {
 import { flush } from "solid-js";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "../App";
+import type { ProfileCapabilities } from "../api";
 import { type Message, sessionUrl, type TurnImage } from "../session-client";
 
 test("keeps the ingress prefix in the WebSocket URL", () => {
@@ -22,6 +23,11 @@ const profiles = [
 	{ id: "test", name: "Test profile" },
 ];
 let calls: Array<{ path: string; init?: RequestInit }>;
+const profileCapabilities = new Map<string, ProfileCapabilities>();
+const chatCapabilities = {
+	status: "ready",
+	capabilities: { chat: true, imageInput: true, generateImage: false },
+} as const;
 function reply(value: unknown, status = 200, headers?: Record<string, string>) {
 	return new Response(JSON.stringify(value), {
 		status,
@@ -85,6 +91,7 @@ class MockSocket extends EventTarget {
 					profileId,
 					sessionId,
 					busy: false,
+					imageInput: true,
 					kind: this.imageSessions.has(sessionId ?? "")
 						? "image-generation"
 						: undefined,
@@ -92,6 +99,20 @@ class MockSocket extends EventTarget {
 						{ role: "user", content: "Saved history" },
 					],
 				};
+			if (op === "generate_image") {
+				const image = {
+					type: "image",
+					mimeType: "image/png",
+					data: "YXBwbGU=",
+				};
+				this.imageSessions.add("generated-id");
+				this.history.set("generated-id", [
+					{ role: "user", content: command.text },
+					{ role: "Image result", content: [image] },
+				]);
+				result = { sessionId: "generated-id", image, model: "test-image" };
+				this.event("session_created", profileId, "generated-id");
+			}
 			if (op === "create") {
 				result = { profileId, sessionId: "new-id" };
 				this.event("session_created", profileId, "new-id");
@@ -111,12 +132,16 @@ beforeEach(() => {
 	vi.stubGlobal("WebSocket", MockSocket);
 	vi.stubGlobal("scrollTo", vi.fn());
 	calls = [];
+	profileCapabilities.clear();
 	vi.stubGlobal(
 		"fetch",
 		vi.fn(async (path: string, init?: RequestInit) => {
 			calls.push({ path, init });
 			if (path === "api/editor") return reply({ enabled: true });
 			if (path === "api/profiles") return reply(profiles);
+			const match = /^api\/profiles\/([^/]+)\/capabilities$/.exec(path);
+			if (match)
+				return reply(profileCapabilities.get(match[1]) ?? chatCapabilities);
 			if (path === "api/files/shared-settings.json")
 				return reply({ defaultModel: "global" });
 			if (path === "api/files/models.json") return reply({ providers: {} });
@@ -314,6 +339,87 @@ test("attaches images and shows thumbnails for live and reopened messages", asyn
 	expect(
 		await screen.findByRole("img", { name: "Attachment" }),
 	).toBeInTheDocument();
+});
+
+test("uses the image composer and opens the generated history without a chat session", async () => {
+	mockPreviewUrls();
+	profileCapabilities.set("test", {
+		status: "ready",
+		capabilities: { chat: false, generateImage: true, imageInput: true },
+	});
+	render(() => <App />);
+	await screen.findByRole("button", { name: "New session" });
+	fireEvent.change(screen.getByLabelText("Profile"), {
+		target: { value: "test" },
+	});
+	const instructions = await screen.findByLabelText("Image instructions");
+	await waitFor(() =>
+		expect(screen.getByRole("button", { name: "Attach images" })).toBeEnabled(),
+	);
+	expect(
+		screen.queryByRole("button", { name: "New session" }),
+	).not.toBeInTheDocument();
+	pickImages(
+		screen.getByLabelText("Choose images"),
+		new File(["apple"], "apple.png", { type: "image/png" }),
+	);
+	await screen.findByRole("img", { name: "apple.png" });
+	fireEvent.input(instructions, { target: { value: "Draw an apple" } });
+	flush();
+	fireEvent.click(screen.getByRole("button", { name: "Generate image" }));
+	expect(
+		await screen.findByRole("img", { name: "Attachment" }),
+	).toBeInTheDocument();
+	expect(screen.queryByLabelText("Image instructions")).not.toBeInTheDocument();
+	const commands = sockets[0].commands;
+	expect(
+		commands.filter(({ op }) =>
+			["create", "turn", "generate_image"].includes(op),
+		),
+	).toEqual([
+		{
+			id: expect.any(String),
+			op: "generate_image",
+			profileId: "test",
+			text: "Draw an apple",
+			images: [{ mimeType: "image/png", data: "YXBwbGU=" }],
+		},
+	]);
+	expect(commands).toContainEqual(
+		expect.objectContaining({
+			op: "attach",
+			profileId: "test",
+			sessionId: "generated-id",
+		}),
+	);
+	const next = screen.getByRole("button", { name: "New image" });
+	await waitFor(() => expect(next).toBeEnabled());
+	fireEvent.click(next);
+	expect(await screen.findByLabelText("Image instructions")).toHaveValue("");
+});
+
+test("does not offer reference images for a text-only image model", async () => {
+	profileCapabilities.set("default", {
+		status: "ready",
+		capabilities: { chat: false, generateImage: true, imageInput: false },
+	});
+	render(() => <App />);
+	await screen.findByLabelText("Image instructions");
+	expect(
+		screen.queryByRole("button", { name: "Attach images" }),
+	).not.toBeInTheDocument();
+});
+
+test("does not offer a composer for an ambiguous model", async () => {
+	profileCapabilities.set("default", { status: "ambiguous" });
+	render(() => <App />);
+	await screen.findByText(
+		"The configured model matches both chat and image generation.",
+	);
+	expect(
+		screen.queryByRole("button", { name: "New session" }),
+	).not.toBeInTheDocument();
+	expect(screen.queryByLabelText("Image instructions")).not.toBeInTheDocument();
 });
 
 test("shows image task history without a composer", async () => {

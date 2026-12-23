@@ -1,6 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import type { AccessPolicy } from "./access-policy.js";
-import { InvalidProfileId, SettingsConflict } from "./config-store/index.js";
+import {
+	InvalidProfileId,
+	ProfileNotFound,
+	SettingsConflict,
+} from "./config-store/index.js";
 import { ProfileBusyError } from "./profile-activity.js";
 import type { ProfileService } from "./profile-service.js";
 
@@ -8,6 +12,7 @@ export type ProfileRoutesService = Pick<
 	ProfileService,
 	| "listProfiles"
 	| "getProfile"
+	| "getCapabilities"
 	| "createProfile"
 	| "updateProfile"
 	| "deleteProfile"
@@ -42,6 +47,24 @@ export function registerProfileRoutes(
 				if (error instanceof InvalidProfileId)
 					return reply.code(400).send({ error: error.message });
 				return reply.code(404).send({ error: "Profile not found" });
+			}
+		},
+	);
+	app.get<{ Params: { id: string } }>(
+		"/api/profiles/:id/capabilities",
+		async (req, reply) => {
+			if (!(await authorized(req, "configuration:read")))
+				return reply.code(403).send({ error: "Forbidden" });
+			try {
+				return await profiles.getCapabilities(req.params.id);
+			} catch (error) {
+				if (error instanceof InvalidProfileId)
+					return reply.code(400).send({ error: error.message });
+				if (error instanceof ProfileNotFound)
+					return reply.code(404).send({ error: "Profile not found" });
+				return reply
+					.code(503)
+					.send({ error: "Could not determine profile capabilities" });
 			}
 		},
 	);

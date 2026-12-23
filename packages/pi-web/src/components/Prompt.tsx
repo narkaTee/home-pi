@@ -1,32 +1,11 @@
-import { For, onCleanup, type ParentProps, Show } from "solid-js";
-import { imageMimeTypes } from "../session-client";
-
-function AttachmentPreview(props: {
-	file: File;
-	disabled: boolean;
-	remove: () => void;
-}) {
-	const url = URL.createObjectURL(props.file);
-	onCleanup(() => URL.revokeObjectURL(url));
-	return (
-		<li class="attachment-preview">
-			<img src={url} alt={props.file.name} title={props.file.name} />
-			<button
-				type="button"
-				aria-label={`Remove ${props.file.name}`}
-				disabled={props.disabled}
-				onClick={props.remove}
-			>
-				×
-			</button>
-		</li>
-	);
-}
+import { type ParentProps, Show } from "solid-js";
+import ImageAttachments from "./ImageAttachments";
 
 export default function Prompt(
 	props: ParentProps<{
 		value: string;
 		images: File[];
+		imageInput: boolean;
 		connected: boolean;
 		working: boolean;
 		busy: boolean;
@@ -37,7 +16,6 @@ export default function Prompt(
 		onStop: () => void;
 	}>,
 ) {
-	let imagePicker: HTMLInputElement | undefined;
 	return (
 		<form
 			onSubmit={(event) => {
@@ -54,42 +32,14 @@ export default function Prompt(
 				value={props.value}
 				onInput={(event) => props.onInput(event.currentTarget.value)}
 			/>
-			<Show when={props.images.length}>
-				<ul class="attachment-previews" aria-label="Attached images">
-					<For each={props.images}>
-						{(file, index) => (
-							<AttachmentPreview
-								file={file}
-								disabled={props.working}
-								remove={() => props.onRemoveImage(index())}
-							/>
-						)}
-					</For>
-				</ul>
-			</Show>
-			<input
-				ref={imagePicker}
-				type="file"
-				aria-label="Choose images"
-				accept={imageMimeTypes.join(",")}
-				multiple
-				hidden
-				onChange={({ currentTarget }) => {
-					props.onAddImages(Array.from(currentTarget.files ?? []));
-					currentTarget.value = "";
-				}}
-			/>
-			<div class="actions">
-				<button
-					type="button"
-					class="secondary attach-images"
-					aria-label="Attach images"
-					title="Attach images"
-					disabled={props.working || !props.connected}
-					onClick={() => imagePicker?.click()}
-				>
-					+
-				</button>
+			<ImageAttachments
+				enabled={props.imageInput}
+				images={props.images}
+				connected={props.connected}
+				working={props.working}
+				onAdd={props.onAddImages}
+				onRemove={props.onRemoveImage}
+			>
 				{props.children}
 				<Show when={props.busy}>
 					<button
@@ -106,7 +56,7 @@ export default function Prompt(
 				>
 					Send
 				</button>
-			</div>
+			</ImageAttachments>
 		</form>
 	);
 }

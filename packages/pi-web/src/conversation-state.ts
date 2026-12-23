@@ -1,5 +1,5 @@
 import { createSignal, onSettled } from "solid-js";
-import { message } from "./api";
+import { api, message, type ProfileCapabilities } from "./api";
 import {
 	connectSessions,
 	imageMimeTypes,
@@ -20,6 +20,7 @@ interface ToolActivity {
 }
 interface Snapshot extends SessionSummary {
 	kind?: "image-generation";
+	imageInput?: boolean;
 	messages: Message[];
 }
 
@@ -61,6 +62,26 @@ export function createConversationState() {
 	const [working, setWorking] = createSignal(false);
 	const [busy, setBusy] = createSignal(false);
 	const [readOnly, setReadOnly] = createSignal(false);
+	const [capabilities, setCapabilities] = createSignal<ProfileCapabilities>();
+	const [capabilityError, setCapabilityError] = createSignal("");
+	const [sessionImageInput, setSessionImageInput] = createSignal(false);
+	const chatEnabled = () => {
+		const selected = capabilities();
+		return selected?.status === "ready" && selected.capabilities.chat;
+	};
+	const imageEnabled = () => {
+		const selected = capabilities();
+		return selected?.status === "ready" && selected.capabilities.generateImage;
+	};
+	const imageInput = () => {
+		const selected = capabilities();
+		return (
+			selected?.status === "ready" &&
+			(selected.capabilities.generateImage
+				? selected.capabilities.imageInput
+				: sessionImageInput())
+		);
+	};
 	const [status, setStatus] = createSignal("");
 	const [error, setError] = createSignal("");
 	let profileId = "default";
@@ -82,6 +103,7 @@ export function createConversationState() {
 		setEvents([]);
 		setBusy(false);
 		setReadOnly(false);
+		setSessionImageInput(false);
 		setStatus("");
 	}
 	async function watch(socket: NonNullable<typeof client>) {
@@ -99,6 +121,7 @@ export function createConversationState() {
 		if (client !== socket) return;
 		select(id);
 		setReadOnly(snapshot.kind === "image-generation");
+		setSessionImageInput(snapshot.imageInput === true);
 		setMessages(snapshot.messages);
 		setBusy(snapshot.busy);
 		if (snapshot.busy) setStatus("Turn in progress");
@@ -247,6 +270,20 @@ export function createConversationState() {
 			client?.close();
 		};
 	});
+	async function loadCapabilities(id: string, signal: AbortSignal) {
+		setCapabilities(undefined);
+		setCapabilityError("");
+		try {
+			const info = await api<ProfileCapabilities>(
+				`api/profiles/${encodeURIComponent(id)}/capabilities`,
+				{ signal },
+			);
+			if (!signal.aborted && profileId === id) setCapabilities(info);
+		} catch (error) {
+			if (!signal.aborted && profileId === id)
+				setCapabilityError(message(error));
+		}
+	}
 	async function perform(
 		operation: (socket: NonNullable<typeof client>) => Promise<void>,
 	) {
@@ -259,8 +296,20 @@ export function createConversationState() {
 		try {
 			await operation(socket);
 		} catch (err) {
-			if (!disposed && (attempt === generation || !client))
-				setError(message(err));
+			if (!disposed && (attempt === generation || !client)) {
+				const code = message(err);
+				const errors: Record<string, string> = {
+					CHAT_MODEL_REQUIRED:
+						"This profile uses an image generation model, not a chat model.",
+					MODEL_UNAVAILABLE: "The configured profile model is unavailable.",
+					MODEL_AMBIGUOUS:
+						"The configured model matches both chat and image generation.",
+					IMAGE_MODEL_UNAVAILABLE: "The configured image model is unavailable.",
+					IMAGE_GENERATION_FAILED: "Pi could not generate an image.",
+					IMAGE_OUTPUT_TOO_LARGE: "The generated image exceeds the size limit.",
+				};
+				setError(Object.hasOwn(errors, code) ? errors[code] : code);
+			}
 		} finally {
 			if (attempt === generation) {
 				locked = false;
@@ -274,6 +323,10 @@ export function createConversationState() {
 			if (sessionId) await socket.request("detach", { profileId, sessionId });
 			await socket.request("unwatch", { profileId });
 			profileId = id;
+			setCapabilities(undefined);
+			setCapabilityError("");
+			setImages([]);
+			setDraft("");
 			setProfile(id);
 			setSessions([]);
 			select();
@@ -291,6 +344,7 @@ export function createConversationState() {
 		});
 	}
 	function create() {
+		if (!chatEnabled()) return;
 		return perform(async (socket) => {
 			const target = await socket.request<SessionTarget>("create", {
 				profileId,
@@ -303,7 +357,13 @@ export function createConversationState() {
 		});
 	}
 	function addImages(files: File[]) {
-		if (!files.length || !sessionId || locked) return;
+		if (
+			!files.length ||
+			locked ||
+			!imageInput() ||
+			(imageEnabled() ? !!sessionId : !sessionId || readOnly())
+		)
+			return;
 		const next = [...images(), ...files];
 		if (
 			files.some((file) => !imageMimeTypes.includes(file.type) || !file.size)
@@ -324,15 +384,49 @@ export function createConversationState() {
 	function removeImage(index: number) {
 		if (!locked) setImages((files) => files.filter((_, i) => i !== index));
 	}
+	async function turnFields(text: string, files: File[]) {
+		return files.length
+			? { text, images: await Promise.all(files.map(encodeImage)) }
+			: { text };
+	}
+	function newImage() {
+		if (!imageEnabled() || !sessionId) return;
+		return perform(async (socket) => {
+			await socket.request("detach", { profileId, sessionId });
+			select();
+		});
+	}
+	function generateImage() {
+		const text = draft();
+		if (!imageEnabled() || sessionId || !text.trim()) return;
+		const files = images();
+		return perform(async (socket) => {
+			setStatus("Generating image…");
+			try {
+				const result = await socket.request<{ sessionId: string }>(
+					"generate_image",
+					{ profileId },
+					await turnFields(text, files),
+				);
+				setDraft((value) => (value === text ? "" : value));
+				setImages([]);
+				await attach(socket, result.sessionId);
+			} catch (err) {
+				if (message(err) === "IMAGE_INPUT_UNSUPPORTED")
+					throw new Error("This image model does not accept reference images.");
+				throw err;
+			} finally {
+				setStatus("");
+			}
+		});
+	}
 	function send() {
 		const id = sessionId;
 		const text = draft();
-		if (!id || busy() || readOnly() || !text.trim()) return;
+		if (!id || !chatEnabled() || busy() || readOnly() || !text.trim()) return;
 		const files = images();
 		return perform(async (socket) => {
-			const fields = files.length
-				? { text, images: await Promise.all(files.map(encodeImage)) }
-				: { text };
+			const fields = await turnFields(text, files);
 			try {
 				await socket.request("turn", { profileId, sessionId: id }, fields);
 			} catch (err) {
@@ -384,6 +478,14 @@ export function createConversationState() {
 		working,
 		busy,
 		readOnly,
+		capabilities,
+		capabilityError,
+		loadCapabilities,
+		chatEnabled,
+		imageEnabled,
+		imageInput,
+		newImage,
+		generateImage,
 		status,
 		error,
 		changeProfile,

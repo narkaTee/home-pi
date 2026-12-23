@@ -137,6 +137,7 @@ test("WebSocket coordinates discovery, attachment and live turns", {
 				profileId: "default",
 				sessionId: "pi-id",
 				busy: false,
+				imageInput: false,
 				messages: [],
 			},
 		});
