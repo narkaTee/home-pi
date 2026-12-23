@@ -239,6 +239,177 @@ test("WebSocket coordinates discovery, attachment and live turns", {
 	}
 });
 
+test("image generation saves view-only Pi sessions without loading a chat agent", {
+	timeout: 5000,
+}, async () => {
+	const dir = await mkdtemp(join(tmpdir(), "pi-image-ws-"));
+	const store = new DirectoryConfigStore(dir);
+	await store.init();
+	const image = {
+		type: "image" as const,
+		mimeType: "image/png",
+		data: "aW1hZ2U=",
+	};
+	const reference = {
+		type: "image" as const,
+		mimeType: "image/jpeg",
+		data: "cmVm",
+	};
+	const { type: _type, ...wireReference } = reference;
+	const pending = Promise.withResolvers<void>();
+	const { sessions } = createPiServices(store, {
+		sessionFactory: async () => {
+			throw new Error("An image session must not load a chat agent");
+		},
+		imageGenerator: async (_profile, text, images) => {
+			if (text === "Fail") throw new Error("IMAGE_MODEL_UNAVAILABLE");
+			assert.equal(text, "Draw fruit");
+			assert.deepEqual(images, [reference]);
+			await pending.promise;
+			return { image, model: "test-image" };
+		},
+	});
+	const app = await createServer({
+		store,
+		sessions,
+		access: {
+			allowRequest: () => true,
+			authorizeWebSocket: () => true,
+			authorize: (req, operation) =>
+				operation !== req.headers["x-deny-operation"],
+		},
+	});
+	const sockets: WebSocket[] = [];
+	try {
+		await app.ready();
+		for (const operation of ["session:create", "session:control"]) {
+			const socket = await app.injectWS("/api/sessions/ws", {
+				headers: { "x-deny-operation": operation },
+			});
+			sockets.push(socket);
+			const client = inbox(socket);
+			client.send("denied", "generate_image", { text: "Draw fruit" });
+			assert.deepEqual(await client.next(), {
+				kind: "response",
+				id: "denied",
+				ok: false,
+				error: "FORBIDDEN",
+			});
+		}
+		const socket = await app.injectWS("/api/sessions/ws");
+		sockets.push(socket);
+		const client = inbox(socket);
+		const viewerSocket = await app.injectWS("/api/sessions/ws");
+		sockets.push(viewerSocket);
+		const viewer = inbox(viewerSocket);
+		viewer.send("watch", "watch");
+		await viewer.next();
+		client.send("generate", "generate_image", {
+			text: "Draw fruit",
+			images: [wireReference],
+		});
+		const started = (await viewer.next()) as {
+			type: string;
+			busy: boolean;
+			sessionId: string;
+		};
+		assert.equal(started.type, "session_created");
+		assert.equal(started.busy, true);
+		viewer.send("attach", "attach", { sessionId: started.sessionId });
+		const active = (await viewer.next()) as {
+			result: { kind: string; busy: boolean };
+		};
+		assert.equal(active.result.kind, "image-generation");
+		assert.equal(active.result.busy, true);
+		pending.resolve();
+		assert.deepEqual(await viewer.next(), {
+			kind: "event",
+			type: "session_event",
+			profileId: "default",
+			sessionId: started.sessionId,
+			event: {
+				type: "message_end",
+				message: { role: "Image result", content: [image] },
+			},
+		});
+		const generated = (await client.next()) as {
+			ok: boolean;
+			result: { sessionId: string; image: typeof image; model: string };
+		};
+		assert.equal(generated.ok, true);
+		const { sessionId } = generated.result;
+		assert.deepEqual(generated.result, {
+			sessionId,
+			image,
+			model: "test-image",
+		});
+		const freshService = createPiServices(store, {
+			sessionFactory: async () => {
+				throw new Error("Unexpected chat agent");
+			},
+		}).sessions;
+		const saved = (await freshService.openSession("default", sessionId))?.();
+		assert.equal(saved?.kind, "image-generation");
+		assert.deepEqual(
+			saved?.messages.map(({ role, content }) => ({ role, content })),
+			[
+				{
+					role: "user",
+					content: [{ type: "text", text: "Draw fruit" }, reference],
+				},
+				{ role: "Image result", content: [image] },
+			],
+		);
+		client.send("attach", "attach", { sessionId });
+		assert.deepEqual(await client.next(), {
+			kind: "response",
+			id: "attach",
+			ok: true,
+			result: saved,
+		});
+		client.send("turn", "turn", { sessionId, text: "Now chat" });
+		assert.deepEqual(await client.next(), {
+			kind: "response",
+			id: "turn",
+			ok: false,
+			error: "SESSION_READ_ONLY",
+		});
+		client.send("delete", "delete", { sessionId });
+		assert.deepEqual(await client.next(), {
+			kind: "event",
+			type: "session_deleted",
+			profileId: "default",
+			sessionId,
+		});
+		assert.deepEqual(await client.next(), {
+			kind: "response",
+			id: "delete",
+			ok: true,
+		});
+		client.send("fail", "generate_image", { text: "Fail" });
+		assert.deepEqual(await client.next(), {
+			kind: "response",
+			id: "fail",
+			ok: false,
+			error: "IMAGE_MODEL_UNAVAILABLE",
+		});
+		const history = await sessions.listSessions("default");
+		assert.equal(history.length, 1);
+		const failed = (
+			await sessions.openSession("default", history[0].sessionId)
+		)?.();
+		assert.equal(failed?.kind, "image-generation");
+		assert.deepEqual(failed?.messages.at(-1)?.content, [
+			{ type: "text", text: "Image generation failed." },
+		]);
+	} finally {
+		pending.resolve();
+		for (const socket of sockets) socket.terminate();
+		await app.close();
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
 test("Assist tools run through the originating socket and expire before the next turn", {
 	timeout: 5000,
 }, async (t) => {

@@ -19,6 +19,7 @@ interface ToolActivity {
 	status: "running" | "completed" | "failed";
 }
 interface Snapshot extends SessionSummary {
+	kind?: "image-generation";
 	messages: Message[];
 }
 
@@ -59,6 +60,7 @@ export function createConversationState() {
 	>("connecting");
 	const [working, setWorking] = createSignal(false);
 	const [busy, setBusy] = createSignal(false);
+	const [readOnly, setReadOnly] = createSignal(false);
 	const [status, setStatus] = createSignal("");
 	const [error, setError] = createSignal("");
 	let profileId = "default";
@@ -79,6 +81,7 @@ export function createConversationState() {
 		setTools({});
 		setEvents([]);
 		setBusy(false);
+		setReadOnly(false);
 		setStatus("");
 	}
 	async function watch(socket: NonNullable<typeof client>) {
@@ -95,6 +98,7 @@ export function createConversationState() {
 		});
 		if (client !== socket) return;
 		select(id);
+		setReadOnly(snapshot.kind === "image-generation");
 		setMessages(snapshot.messages);
 		setBusy(snapshot.busy);
 		if (snapshot.busy) setStatus("Turn in progress");
@@ -323,7 +327,7 @@ export function createConversationState() {
 	function send() {
 		const id = sessionId;
 		const text = draft();
-		if (!id || busy() || !text.trim()) return;
+		if (!id || busy() || readOnly() || !text.trim()) return;
 		const files = images();
 		return perform(async (socket) => {
 			const fields = files.length
@@ -379,6 +383,7 @@ export function createConversationState() {
 		connection,
 		working,
 		busy,
+		readOnly,
 		status,
 		error,
 		changeProfile,

@@ -42,6 +42,7 @@ class MockSocket extends EventTarget {
 	readyState = 0;
 	commands: Command[] = [];
 	history = new Map<string, Message[]>();
+	imageSessions = new Set<string>();
 	turnError?: string;
 	constructor() {
 		super();
@@ -84,6 +85,9 @@ class MockSocket extends EventTarget {
 					profileId,
 					sessionId,
 					busy: false,
+					kind: this.imageSessions.has(sessionId ?? "")
+						? "image-generation"
+						: undefined,
 					messages: this.history.get(sessionId ?? "") ?? [
 						{ role: "user", content: "Saved history" },
 					],
@@ -310,6 +314,35 @@ test("attaches images and shows thumbnails for live and reopened messages", asyn
 	expect(
 		await screen.findByRole("img", { name: "Attachment" }),
 	).toBeInTheDocument();
+});
+
+test("shows image task history without a composer", async () => {
+	const { socket } = await openComposer();
+	socket.imageSessions.add("image-task-id");
+	socket.history.set("image-task-id", [
+		{ role: "user", content: "Draw fruit" },
+		{
+			role: "Image result",
+			content: [{ type: "image", mimeType: "image/png", data: "YXBwbGU=" }],
+		},
+	]);
+	socket.event("session_created", "default", "image-task-id");
+	fireEvent.click(await screen.findByRole("button", { name: "image-task-id" }));
+	expect(
+		await screen.findByText("Image task history is view only."),
+	).toBeInTheDocument();
+	expect(
+		await screen.findByRole("img", { name: "Attachment" }),
+	).toBeInTheDocument();
+	expect(screen.queryByLabelText("Prompt")).not.toBeInTheDocument();
+	expect(
+		screen.queryByRole("button", { name: "Send" }),
+	).not.toBeInTheDocument();
+	expect(
+		screen.getByRole("button", { name: "Delete session" }),
+	).toBeInTheDocument();
+	fireEvent.click(screen.getByRole("button", { name: "new-id" }));
+	expect(await screen.findByLabelText("Prompt")).toBeInTheDocument();
 });
 
 test("rejects invalid files and retains attachments when the model rejects images", async () => {

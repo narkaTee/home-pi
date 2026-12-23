@@ -20,6 +20,7 @@ export type SessionSocketService = Pick<
 	| "openSession"
 	| "sessionSnapshot"
 	| "createSession"
+	| "generateImage"
 	| "deleteSession"
 	| "startTurn"
 	| "abortSession"
@@ -31,6 +32,7 @@ const operations = {
 	attach: "session:observe",
 	detach: "session:observe",
 	create: "session:create",
+	generate_image: "session:control",
 	delete: "session:delete",
 	turn: "session:control",
 	abort: "session:control",
@@ -40,6 +42,10 @@ const identifiers = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
 const errors = new Set([
 	"INVALID_INPUT",
 	"IMAGE_INPUT_UNSUPPORTED",
+	"IMAGE_MODEL_UNAVAILABLE",
+	"IMAGE_GENERATION_FAILED",
+	"IMAGE_OUTPUT_TOO_LARGE",
+	"SESSION_READ_ONLY",
 	"FORBIDDEN",
 	"PROFILE_BUSY",
 	"SESSION_BUSY",
@@ -164,7 +170,10 @@ export async function registerSessionRoutes(
 						throw new Error("INVALID_INPUT");
 					const action = op as keyof typeof operations;
 					const scoped =
-						action !== "watch" && action !== "unwatch" && action !== "create";
+						action !== "watch" &&
+						action !== "unwatch" &&
+						action !== "create" &&
+						action !== "generate_image";
 					if (
 						scoped &&
 						(typeof sessionId !== "string" || !identifiers.test(sessionId))
@@ -220,13 +229,33 @@ export async function registerSessionRoutes(
 							return ok();
 						case "create":
 							return ok(await service.createSession(profileId));
+						case "generate_image":
+							if (
+								!(await access.authorize(req, "session:create", { profileId }))
+							)
+								throw new Error("FORBIDDEN");
+							if (socket.readyState !== socket.OPEN) return;
+							if (
+								typeof text !== "string" ||
+								!text.trim() ||
+								command.assist !== undefined ||
+								sessionId !== undefined
+							)
+								throw new Error("INVALID_INPUT");
+							return ok(
+								await service.generateImage(
+									profileId,
+									text,
+									parseTurnImages(command.images),
+								),
+							);
 					}
 					if (!session) throw new Error("INVALID_INPUT");
 					switch (action) {
 						case "attach": {
-							await service.openSession(profileId, session);
+							const image = await service.openSession(profileId, session);
 							// No async gap between reading history, sending it, and subscribing.
-							ok(service.sessionSnapshot(profileId, session));
+							ok(image?.() ?? service.sessionSnapshot(profileId, session));
 							attached.add(key);
 							return;
 						}

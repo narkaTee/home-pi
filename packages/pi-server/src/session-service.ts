@@ -1,12 +1,15 @@
 import { existsSync } from "node:fs";
 import { unlink } from "node:fs/promises";
 import {
+	createImageSession,
 	createSession,
 	disposeSession,
 	findSessionPath,
+	generateProfileImage,
 	installTurnTools,
 	listSessions,
 	type PiSession,
+	readImageSession,
 	type TurnTools,
 } from "@home-pi/pi-runtime";
 import type { ConfigStore } from "./config-store/index.js";
@@ -55,6 +58,14 @@ function checkCleanup(errors: unknown[]) {
 
 export class SessionService {
 	private readonly sessions = new Map<string, LoadedSession>();
+	private readonly imageTasks = new Map<
+		string,
+		{
+			controller: AbortController;
+			task: Promise<unknown>;
+			snapshot: Awaited<ReturnType<typeof createImageSession>>["snapshot"];
+		}
+	>();
 	private readonly listeners = new Set<(event: SessionEvent) => void>();
 	private readonly openingSessions = new Set<string>();
 	private readonly deletingSessions = new Set<string>();
@@ -69,6 +80,7 @@ export class SessionService {
 		private readonly store: Pick<ConfigStore, "resolveProfile">,
 		private readonly activity: ProfileActivity,
 		private readonly sessionFactory: typeof createSession = createSession,
+		private readonly imageGenerator: typeof generateProfileImage = generateProfileImage,
 	) {}
 
 	subscribe(listener: (event: SessionEvent) => void) {
@@ -139,10 +151,15 @@ export class SessionService {
 	close(): Promise<void> {
 		this.shutdown ??= Promise.resolve().then(async () => {
 			try {
+				const images = [...this.imageTasks.values()];
+				for (const { controller } of images) controller.abort();
 				const initial = this.drain();
 				const closing = cleanupErrors(initial);
 				// Runtimes already starting may register after the first drain.
-				await Promise.allSettled(this.loading);
+				await Promise.allSettled([
+					...this.loading,
+					...images.map(({ task }) => task),
+				]);
 				const late = cleanupErrors(
 					[...this.drain()].filter((task) => !initial.has(task)),
 				);
@@ -235,6 +252,78 @@ export class SessionService {
 		}
 	}
 
+	async generateImage(
+		profileId: string,
+		text: string,
+		images: TurnImage[] = [],
+	) {
+		this.requireOpen();
+		const release = this.activity.beginSession(profileId);
+		try {
+			const profile = await this.store.resolveProfile(profileId);
+			this.requireOpen();
+			const record = await createImageSession(profile, text, images);
+			this.requireOpen();
+			const { sessionId } = record;
+			const key = `${profileId}:${sessionId}`;
+			const controller = new AbortController();
+			const signal = AbortSignal.any([
+				controller.signal,
+				AbortSignal.timeout(120_000),
+			]);
+			const task = Promise.resolve().then(async () => {
+				let status = "failed";
+				try {
+					const result = await this.imageGenerator(
+						profile,
+						text,
+						images,
+						signal,
+					);
+					if (Buffer.byteLength(result.image.data, "base64") > 10 * 1024 * 1024)
+						throw new Error("IMAGE_OUTPUT_TOO_LARGE");
+					const message = record.saveResult(result.image, result.model);
+					status = "completed";
+					this.emit({
+						type: "session_event",
+						profileId,
+						sessionId,
+						event: { type: "message_end", message },
+					});
+					return { sessionId, ...result };
+				} catch (error) {
+					const message = record.saveResult("Image generation failed.");
+					this.emit({
+						type: "session_event",
+						profileId,
+						sessionId,
+						event: { type: "message_end", message },
+					});
+					throw error;
+				} finally {
+					this.imageTasks.delete(key);
+					this.emit({
+						type: "session_updated",
+						profileId,
+						sessionId,
+						busy: false,
+					});
+					this.emit({
+						type: "turn_finished",
+						profileId,
+						sessionId,
+						event: { status },
+					});
+				}
+			});
+			this.imageTasks.set(key, { controller, task, snapshot: record.snapshot });
+			this.emit({ type: "session_created", profileId, sessionId, busy: true });
+			return await task;
+		} finally {
+			release();
+		}
+	}
+
 	async listSessions(profileId: string) {
 		const profile = await this.store.resolveProfile(profileId, {
 			ensureWorkspace: false,
@@ -243,7 +332,12 @@ export class SessionService {
 		const result = new Map(
 			persisted.map((item) => [
 				item.id,
-				{ profileId, sessionId: item.id, name: item.name, busy: false },
+				{
+					profileId,
+					sessionId: item.id,
+					name: item.name,
+					busy: this.imageTasks.has(`${profileId}:${item.id}`),
+				},
 			]),
 		);
 		for (const entry of this.sessions.values()) {
@@ -274,6 +368,24 @@ export class SessionService {
 				if (this.openingSessions.has(key)) throw new Error("SESSION_BUSY");
 				this.openingSessions.add(key);
 				try {
+					const profile = await this.store.resolveProfile(profileId);
+					const active = this.imageTasks.get(key);
+					const saved = active
+						? undefined
+						: await readImageSession(profile, sessionId);
+					this.requireOpen();
+					const history =
+						active?.snapshot ??
+						this.imageTasks.get(key)?.snapshot ??
+						(saved && (() => saved));
+					if (history) {
+						return () => ({
+							profileId,
+							sessionId,
+							busy: this.imageTasks.has(key),
+							...history(),
+						});
+					}
 					entry = await this.load(profileId, { sessionId });
 				} finally {
 					this.openingSessions.delete(key);
@@ -306,7 +418,8 @@ export class SessionService {
 		{ tools, images }: { tools?: TurnTools; images?: TurnImage[] } = {},
 	) {
 		if (!text.trim()) throw new Error("INVALID_INPUT");
-		await this.openSession(profileId, sessionId);
+		if (await this.openSession(profileId, sessionId))
+			throw new Error("SESSION_READ_ONLY");
 		this.requireOpen();
 		const key = `${profileId}:${sessionId}`;
 		const entry = this.sessions.get(key);
@@ -392,7 +505,8 @@ export class SessionService {
 		this.deletingSessions.add(key);
 		try {
 			const entry = this.sessions.get(key);
-			if (entry?.busy) throw new Error("SESSION_BUSY");
+			if (entry?.busy || this.imageTasks.has(key))
+				throw new Error("SESSION_BUSY");
 			const path = await findSessionPath(
 				await this.store.resolveProfile(profileId),
 				sessionId,

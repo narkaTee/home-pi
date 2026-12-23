@@ -84,16 +84,140 @@ export function installTurnTools(session: PiSession, tools: TurnTools) {
 	return extension.install(tools);
 }
 
+type ImageInput = Extract<
+	Parameters<ModelRuntime["generateImages"]>[1]["input"][number],
+	{ type: "image" }
+>;
+const imageSessionKind = "image-generation" as const;
+const kindEntry = "home-pi:session-kind";
+const resultEntry = "home-pi:image-result";
+
+function createModelRuntime(sharedDir: string, signal?: AbortSignal) {
+	return ModelRuntime.create({
+		authPath: join(sharedDir, "auth.json"),
+		modelsPath: join(sharedDir, "models.json"),
+		signal,
+	});
+}
+
+export async function createImageSession(
+	profile: Profile,
+	text: string,
+	images: ImageInput[],
+) {
+	const sessionDir = join(profile.profileDir, "sessions");
+	await mkdir(sessionDir, { recursive: true, mode: 0o700 });
+	const manager = SessionManager.create(profile.cwd, sessionDir);
+	manager.appendCustomEntry(kindEntry, { kind: imageSessionKind });
+	manager.appendMessage({
+		role: "user",
+		content: [{ type: "text", text }, ...images],
+		timestamp: Date.now(),
+	});
+	return {
+		sessionId: manager.getSessionId(),
+		snapshot: () => imageSessionSnapshot(manager.getBranch()),
+		saveResult(image: ImageInput | string, model?: string) {
+			const content =
+				typeof image === "string"
+					? [{ type: "text" as const, text: image }]
+					: [image];
+			manager.appendCustomMessageEntry(
+				resultEntry,
+				content,
+				true,
+				model ? { model } : undefined,
+			);
+			return { role: "Image result", content };
+		},
+	};
+}
+
+export async function readImageSession(profile: Profile, sessionId: string) {
+	const path = await findSessionPath(profile, sessionId);
+	if (!path) return;
+	const manager = SessionManager.open(
+		path,
+		join(profile.profileDir, "sessions"),
+		profile.cwd,
+	);
+	const branch = manager.getBranch();
+	const marker = branch[0];
+	if (
+		marker?.type !== "custom" ||
+		marker.customType !== kindEntry ||
+		(marker.data as { kind?: string } | undefined)?.kind !== imageSessionKind
+	)
+		return;
+	return imageSessionSnapshot(branch);
+}
+
+function imageSessionSnapshot(branch: ReturnType<SessionManager["getBranch"]>) {
+	return {
+		kind: imageSessionKind,
+		messages: branch.flatMap<{ role: string; content?: unknown }>((entry) => {
+			if (entry.type === "message") return [entry.message];
+			if (entry.type === "custom_message" && entry.customType === resultEntry)
+				return [{ role: "Image result", content: entry.content }];
+			return [];
+		}),
+	};
+}
+
+export async function generateProfileImage(
+	profile: Profile,
+	text: string,
+	images: ImageInput[],
+	signal: AbortSignal,
+) {
+	const settings = SettingsManager.create(profile.cwd, profile.profileDir, {
+		projectTrusted: true,
+	});
+	const errors = settings.drainErrors();
+	if (errors.length) throw errors[0].error;
+	// Require a configured image model, rather than inheriting the shared chat default.
+	const provider = settings.getDefaultProvider();
+	const modelId = settings.getDefaultModel();
+	if (!provider || !modelId) throw new Error("IMAGE_MODEL_UNAVAILABLE");
+	const runtime = await createModelRuntime(profile.sharedDir, signal);
+	try {
+		// Radius image models are discovered from the authenticated catalog.
+		if (provider === "radius")
+			await runtime.refresh({
+				providers: [provider],
+				allowNetwork: true,
+				signal,
+			});
+		const models = await runtime.getAvailableOfType("image", provider, {
+			signal,
+		});
+		const model = models.find(({ id }) => id === modelId);
+		if (!model) throw new Error("IMAGE_MODEL_UNAVAILABLE");
+		if (images.length && !model.input.includes("image"))
+			throw new Error("IMAGE_INPUT_UNSUPPORTED");
+		const result = await runtime.generateImages(
+			model,
+			{
+				input: [{ type: "text", text }, ...images],
+			},
+			{ signal },
+		);
+		const image = result.output.find((part) => part.type === "image");
+		if (result.stopReason !== "stop" || !image?.data)
+			throw new Error("IMAGE_GENERATION_FAILED");
+		return { model: result.model, image };
+	} finally {
+		await runtime.settleCredentialWrites();
+	}
+}
+
 export async function createSession(
 	profile: Profile,
 	options: { sessionId?: string } = {},
 ): Promise<PiSession> {
 	const { profileDir, sharedDir, cwd } = profile;
 	const defaults = await sharedModelDefaults(sharedDir);
-	const modelRuntime = await ModelRuntime.create({
-		authPath: join(sharedDir, "auth.json"),
-		modelsPath: join(sharedDir, "models.json"),
-	});
+	const modelRuntime = await createModelRuntime(sharedDir);
 	// The configured workspace is trusted: Pi may load its project resources.
 	const settingsManager = SettingsManager.create(cwd, profileDir, {
 		projectTrusted: true,
