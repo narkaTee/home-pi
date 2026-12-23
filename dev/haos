@@ -224,10 +224,51 @@ sync_config() (
       sh \"\$stage/sync-config\" \"\$stage/config\" \"\$target\""
 )
 
-stage_app() (
-  build_context=$(mktemp -d)
-  trap 'rm -rf "$build_context"' EXIT
-  node "$ROOT/dev/helpers/haos-app-context.ts" "$build_context"
+# These records live with VM data, outside of the staged source trees.
+read_sync_record() {
+  vm_ssh "file='$REMOTE_APP_DATA/.home-pi-sync/$1'
+    if [ -f \"\$file\" ]; then IFS= read -r record < \"\$file\"; printf '%s\\n' \"\$record\"; fi"
+}
+
+clear_sync_record() {
+  vm_ssh "rm -f '$REMOTE_APP_DATA/.home-pi-sync/$1'"
+}
+
+write_sync_record() {
+  vm_ssh "set -eu
+    dir='$REMOTE_APP_DATA/.home-pi-sync'
+    mkdir -p \"\$dir\"
+    tmp=\$(mktemp \"\$dir/.record.XXXXXX\")
+    trap 'rm -f \"\$tmp\"' EXIT
+    printf '%s\\n' '$2' > \"\$tmp\"
+    mv \"\$tmp\" \"\$dir/$1\""
+}
+
+installed_app() {
+  vm_ssh 'ha apps list --raw-json' |
+    node "$ROOT/dev/helpers/haos-sync.ts" installed-app
+}
+
+refresh_store() {
+  local output status
+  echo 'Refreshing app store...'
+  if output=$(vm_ssh 'ha store reload' 2>&1); then
+    printf '%s\n' "$output"
+    return
+  else
+    status=$?
+  fi
+  printf '%s\n' "$output" >&2
+  if [[ $output != *'/store/reload'* || $output != *'context deadline exceeded'* ]]; then
+    return "$status"
+  fi
+  echo 'Waiting for the Supervisor reload to finish before retrying once...'
+  sleep 10
+  vm_ssh 'ha store reload'
+}
+
+stage_app() {
+  local build_context=$1
   # The validated remote path is intentionally expanded on the client.
   # shellcheck disable=SC2029
   tar -C "$build_context" -cf - . |
@@ -239,45 +280,73 @@ stage_app() (
       rm -rf '$REMOTE_DIR/home_pi'
       mv \"\$stage\" '$REMOTE_DIR/home_pi'
       trap - EXIT"
-)
-
-sync_app() {
-  [[ $REMOTE_DIR =~ ^/[a-zA-Z0-9_./-]+$ && $REMOTE_DIR != *..* ]] || { echo 'Invalid HAOS_LOCAL_APPS_DIR' >&2; exit 1; }
-  [[ $REMOTE_APP_DATA =~ ^/[a-zA-Z0-9_./-]+$ && $REMOTE_APP_DATA != *..* ]] || { echo 'Invalid HAOS_APP_DATA_DIR' >&2; exit 1; }
-
-  stage_app
-  echo 'Refreshing app store...'
-  vm_ssh 'ha store reload'
-
-  local app_info installed
-  app_info=$(vm_ssh 'ha apps info local_home_pi --raw-json')
-  installed=$(printf '%s' "$app_info" | node -e '
-    let input = "";
-    process.stdin.on("data", chunk => input += chunk);
-    process.stdin.on("end", () => {
-      const result = JSON.parse(input);
-      const app = result.data;
-      if (result.result !== "ok" || !app || (typeof app.installed !== "boolean" && typeof app.version !== "string")) {
-        console.error("Cannot determine app installation state");
-        process.exit(1);
-      }
-      console.log(typeof app.installed === "boolean" ? app.installed : true);
-    });')
-
-  if [[ $installed == true ]]; then
-    echo 'Rebuilding app...'
-    vm_ssh 'ha apps rebuild --force local_home_pi'
-  else
-    echo 'Installing app...'
-    vm_ssh 'ha apps install local_home_pi'
-  fi
-
-  sync_config
-  vm_ssh 'ha apps start local_home_pi'
-  echo 'App started.'
 }
 
+sync_app() (
+  local build_context desired applied manifest applied_manifest status state action
+  build_context=$(mktemp -d)
+  trap 'rm -rf "$build_context"' EXIT
+  node "$ROOT/dev/helpers/haos-app-context.ts" "$build_context"
+  desired=$(node "$ROOT/dev/helpers/haos-sync.ts" app "$build_context")
+  applied=$(read_sync_record app)
+  read -r _ manifest <<< "$desired"
+  read -r _ applied_manifest <<< "$applied"
+
+  status=$(installed_app)
+  read -r state action <<< "$status"
+
+  if [[ $state != missing && $desired == "$applied" && $action == current ]]; then
+    echo 'Home Pi app unchanged.'
+    sync_config
+    if [[ $state != started ]]; then vm_ssh 'ha apps start local_home_pi'; fi
+    return
+  fi
+
+  # Do not let a later sync mistake a failed or interrupted deploy for a no-op.
+  clear_sync_record app
+  stage_app "$build_context"
+  if [[ $state == missing || $manifest != "$applied_manifest" || $action == update ]]; then
+    refresh_store
+    status=$(installed_app)
+    read -r state action <<< "$status"
+  fi
+
+  if [[ $state == missing ]]; then
+    echo 'Installing app...'
+    vm_ssh 'ha apps install local_home_pi'
+    sync_config
+  else
+    # Rebuild and update may restart a running app before they return.
+    sync_config
+    if [[ $action == update ]]; then
+      echo 'Updating app...'
+      vm_ssh 'ha apps update local_home_pi'
+    else
+      echo 'Rebuilding app...'
+      vm_ssh 'ha apps rebuild --force local_home_pi'
+    fi
+  fi
+
+  status=$(installed_app)
+  if [[ $status != 'started current' ]]; then
+    vm_ssh 'ha apps start local_home_pi'
+    status=$(installed_app)
+  fi
+  [[ $status == 'started current' ]] || { echo 'Home Pi app did not start at the expected version.' >&2; return 1; }
+  write_sync_record app "$desired"
+  echo 'App started.'
+)
+
 sync_integration() {
+  local fingerprint applied
+  fingerprint=$(node "$ROOT/dev/helpers/haos-sync.ts" integration "$ROOT/custom_components/home_pi")
+  applied=$(read_sync_record integration)
+  if [[ $fingerprint == "$applied" ]]; then
+    echo 'Home Pi integration unchanged.'
+    return
+  fi
+
+  clear_sync_record integration
   echo 'Syncing Home Pi custom integration...'
   tar -C "$ROOT/custom_components/home_pi" --exclude='__pycache__' -cf - . |
     vm_ssh 'set -eu
@@ -292,6 +361,16 @@ sync_integration() {
       mv "$stage" "$target/home_pi"'
   echo 'Restarting Home Assistant Core to load the integration...'
   vm_ssh 'ha core restart'
+  wait_for 'Home Assistant API' token_ready
+  write_sync_record integration "$fingerprint"
+}
+
+sync() {
+  [[ $REMOTE_DIR =~ ^/[a-zA-Z0-9_./-]+$ && $REMOTE_DIR != *..* ]] || { echo 'Invalid HAOS_LOCAL_APPS_DIR' >&2; exit 1; }
+  [[ $REMOTE_APP_DATA =~ ^/[a-zA-Z0-9_./-]+$ && $REMOTE_APP_DATA != *..* ]] || { echo 'Invalid HAOS_APP_DATA_DIR' >&2; exit 1; }
+
+  sync_app
+  sync_integration
 }
 
 case ${1:-} in
@@ -300,7 +379,7 @@ case ${1:-} in
   stop) stop_vm ;;
   status) if vm_running; then echo "Running (PID $(<"$DIR/qemu.pid"))"; else echo 'Stopped'; fi ;;
   reset) reset_vm ;;
-  sync) sync_app; sync_integration; configure_fixtures ;;
+  sync) sync ;;
   logs) vm_ssh 'ha apps logs -f local_home_pi' ;;
   ssh) shift; exec ssh "${SSH_OPTS[@]}" root@127.0.0.1 "$@" ;;
   *) echo 'Usage: dev/haos {setup VERSION|start|stop|status|reset|sync|logs|ssh [command...]}' >&2; exit 1 ;;

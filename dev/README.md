@@ -57,7 +57,7 @@ Requires QEMU/KVM, OVMF, curl, xz, mtools, OpenSSH, tar, Node.js and grep.
 
 ```sh
 dev/haos setup 18.4  # Prepare and start the VM
-dev/haos sync        # Sync the app, integration, and demo fixtures
+dev/haos sync        # Sync the app, integration, and Pi config
 dev/haos logs
 dev/haos ssh
 dev/haos stop
@@ -70,10 +70,12 @@ Open http://127.0.0.1:18123/. New test accounts are `admin` / `admin` and `user`
 
 Setup enables Home Assistant's Demo integration, assigns **Bed Light** to **Bedroom** and **Kitchen Lights** to **Kitchen**, and exposes both to Assist. These are dummy lights, so they change state without controlling hardware. The assignments are saved before freezing the prepared image and restored by reset for newly prepared VMs.
 
-`sync` reapplies the two managed assignments and exposures on the running VM, including VMs prepared before the assignments were added. It does not update the frozen disk. If the disk predates the Demo integration entirely, you can still start it and run `sync`, but recreating it is required to use `setup` and `reset`. Stop it, move `.local/haos/` (or `HAOS_DIR`) aside to preserve its files, and run `setup` again.
+Rerunning `setup` on an already prepared VM starts the working VM if needed and reapplies the demo defaults there. It does not modify the frozen image. `sync` leaves the demo entities, areas, and Assist exposure alone. If the frozen image predates the Demo integration, you can still start the VM and run `sync`, but `setup` and `reset` require a new image. Stop the VM, move `.local/haos/` (or `HAOS_DIR`) aside to preserve its files, and run `setup` again.
 
-Each `sync` stages the app and installs `custom_components/home_pi/` into Home Assistant's `/config/custom_components/`. It restarts Core so **Home Pi** appears under **Settings → Devices & services → Add integration**. See the [integration setup instructions](../custom_components/home_pi/README.md) to enable Assist tools.
+`sync` rebuilds Home Pi only when its staged build inputs change. It refreshes the Supervisor app store on first install, when `apps/home-pi/config.yaml` changes, or when the previous app deployment did not complete. An ordinary source change does not refresh the store.
 
-Each `sync` also copies config into the app's `/data/agent/`.
+`sync` installs `custom_components/home_pi/` into Home Assistant's `/config/custom_components/` and restarts Core only when the integration files change or a previous integration deployment did not complete. See the [integration setup instructions](../custom_components/home_pi/README.md) to enable Assist tools.
+
+Each `sync` still copies config into the app's `/data/agent/`. For an installed app, config is copied before rebuilding so the new instance starts with the latest files.
 
 Defaults are 2 CPUs and 4096 MiB RAM. Overrides: `HAOS_CPUS`, `HAOS_MEMORY`, `HAOS_WEB_PORT`, `HAOS_SSH_PORT`, `HAOS_FIRMWARE`, `HAOS_DIR`, `HAOS_LOCAL_APPS_DIR` and `HAOS_APP_DATA_DIR`. Use the same values for each command.
