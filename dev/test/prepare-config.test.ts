@@ -2,26 +2,20 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
 	mkdir,
-	mkdtemp,
 	readdir,
 	readFile,
-	rm,
 	stat,
 	symlink,
 	writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { test } from "vitest";
+import { test } from "../../test-support/fixtures.js";
 import { prepareConfig } from "../helpers/prepare-config.ts";
+import { writeJson } from "./fixtures.js";
 
-async function writeJson(path: string, value: unknown) {
-	await writeFile(path, JSON.stringify(value));
-}
-
-test("prepares shared and profile files without including runtime or dependency data", async (t) => {
-	const root = await mkdtemp(join(tmpdir(), "pi-config-stage-"));
-	t.onTestFinished(() => rm(root, { recursive: true, force: true }));
+test("prepares shared and profile files without including runtime or dependency data", async ({
+	tempDir: root,
+}) => {
 	const source = join(root, "source");
 	const stage = join(root, "stage");
 	const data = join(root, "data");
@@ -85,9 +79,9 @@ test("prepares shared and profile files without including runtime or dependency 
 	assert.deepEqual(await readdir(join(target, "sessions")), ["runtime.jsonl"]);
 });
 
-test("rejects invalid profile metadata and removes the partial bundle", async (t) => {
-	const root = await mkdtemp(join(tmpdir(), "pi-config-invalid-"));
-	t.onTestFinished(() => rm(root, { recursive: true, force: true }));
+test("rejects invalid profile metadata and removes the partial bundle", async ({
+	tempDir: root,
+}) => {
 	const source = join(root, "source");
 	const stage = join(root, "stage");
 	const profile = join(source, "profiles", "conversation");
@@ -103,9 +97,9 @@ test("rejects invalid profile metadata and removes the partial bundle", async (t
 	await assert.rejects(stat(stage), { code: "ENOENT" });
 });
 
-test("does not follow symbolic links to files outside the config tree", async (t) => {
-	const root = await mkdtemp(join(tmpdir(), "pi-config-link-"));
-	t.onTestFinished(() => rm(root, { recursive: true, force: true }));
+test("does not follow symbolic links to files outside the config tree", async ({
+	tempDir: root,
+}) => {
 	const source = join(root, "source");
 	const stage = join(root, "stage");
 	const outside = join(root, "outside.json");

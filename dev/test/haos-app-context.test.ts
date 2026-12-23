@@ -1,21 +1,12 @@
 import assert from "node:assert/strict";
-import {
-	mkdir,
-	mkdtemp,
-	readdir,
-	readFile,
-	rm,
-	stat,
-	writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { test } from "vitest";
+import { test } from "../../test-support/fixtures.js";
 import { stageHaosApp } from "../helpers/haos-app-context.ts";
 
-test("HAOS staging includes the Supervisor build inputs but not local runtime data", async (t) => {
-	const temp = await mkdtemp(join(tmpdir(), "haos-context-"));
-	t.onTestFinished(() => rm(temp, { recursive: true, force: true }));
+test("HAOS staging includes the Supervisor build inputs but not local runtime data", async ({
+	tempDir: temp,
+}) => {
 	const root = join(temp, "repo");
 	const context = join(temp, "context");
 	const fixtures = [

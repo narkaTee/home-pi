@@ -1,28 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { generateProfileImage } from "@home-pi/pi-runtime";
-import { type TestContext, test } from "vitest";
-import {
-	createPiServices,
-	createServer,
-	DirectoryConfigStore,
-} from "../src/index.js";
+import { createPiServices, createServer } from "../src/index.js";
+import { test as base } from "./fixtures.js";
 
-async function setup(t: TestContext) {
-	const data = await mkdtemp(join(tmpdir(), "pi-capabilities-"));
-	const cleanup = () => rm(data, { force: true, recursive: true });
-	let close: (() => Promise<void>) | undefined;
-	t.onTestFinished(async () => {
-		try {
-			await close?.();
-		} finally {
-			await cleanup();
-		}
-	});
-	const store = new DirectoryConfigStore(data);
-	await store.init();
+const test = base.extend("capabilityApp", async ({ store }, { onCleanup }) => {
 	await store.save("models.json", {
 		providers: {
 			localtest: {
@@ -59,7 +42,7 @@ async function setup(t: TestContext) {
 				req.headers["x-no-editor"] !== "1",
 		},
 	});
-	close = () => app.close();
+	onCleanup(() => app.close());
 	await store.save("shared-settings.json", {
 		defaultProvider: "localtest",
 		defaultModel: "chat-model",
@@ -71,11 +54,12 @@ async function setup(t: TestContext) {
 			join(store.profileDir("default"), "settings.json"),
 			JSON.stringify({ defaultModel: id, defaultTools: [] }),
 		);
-	return { app, store, services, path, capabilities, settings };
-}
+	return { app, services, path, capabilities, settings };
+});
 
-test("discovers catalog capabilities for the effective profile model", async (t) => {
-	const { app, path, capabilities, settings } = await setup(t);
+test("discovers catalog capabilities for the effective profile model", async ({
+	capabilityApp: { app, path, capabilities, settings },
+}) => {
 	assert.equal(
 		(await app.inject({ url: path, headers: { "x-no-editor": "1" } }))
 			.statusCode,
@@ -102,8 +86,10 @@ test("discovers catalog capabilities for the effective profile model", async (t)
 	assert.deepEqual(await capabilities(), { status: "unavailable" });
 });
 
-test("prevents fallback to a chat model for a non-chat configuration", async (t) => {
-	const { store, services, settings } = await setup(t);
+test("prevents fallback to a chat model for a non-chat configuration", async ({
+	store,
+	capabilityApp: { services, settings },
+}) => {
 	await settings("image-model");
 	await assert.rejects(
 		services.sessions.createSession("default"),

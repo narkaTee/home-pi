@@ -1,38 +1,30 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { createServer, DirectoryConfigStore } from "@home-pi/pi-server";
-import { test } from "vitest";
+import { test } from "../../../test-support/fixtures.js";
 import { createAccess } from "../src/access.js";
 
-test("editor requires verified administrator and fails closed", async () => {
-	const dir = await mkdtemp(join(tmpdir(), "home-pi-admin-"));
-	const store = new DirectoryConfigStore(dir);
-	await store.init();
-	const app = await createServer({
-		store,
-		access: createAccess(false, async (id) => {
-			if (id === "error") throw Error("offline");
-			return id === "admin";
-		}),
-	});
-	try {
-		for (const [id, status] of [
-			["admin", 200],
-			["user", 403],
-			["error", 403],
-			["", 403],
-		] as const) {
-			const response = await app.inject({
-				url: "/api/editor",
-				remoteAddress: "172.30.32.2",
-				headers: { "x-remote-user-id": id },
-			});
-			assert.equal(response.statusCode, status);
-		}
-	} finally {
-		await app.close();
-		await rm(dir, { recursive: true, force: true });
-	}
-});
+test.for([
+	{ scenario: "verified administrator", id: "admin", status: 200 },
+	{ scenario: "non-administrator", id: "user", status: 403 },
+	{ scenario: "verification failure", id: "error", status: 403 },
+	{ scenario: "missing user ID", id: "", status: 403 },
+])(
+	"editor access for $scenario returns $status",
+	async ({ id, status }, { tempDir }) => {
+		const store = new DirectoryConfigStore(tempDir);
+		await store.init();
+		await using app = await createServer({
+			store,
+			access: createAccess(false, async (id) => {
+				if (id === "error") throw Error("offline");
+				return id === "admin";
+			}),
+		});
+		const response = await app.inject({
+			url: "/api/editor",
+			remoteAddress: "172.30.32.2",
+			headers: { "x-remote-user-id": id },
+		});
+		assert.equal(response.statusCode, status);
+	},
+);

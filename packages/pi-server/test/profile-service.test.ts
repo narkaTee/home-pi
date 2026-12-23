@@ -1,21 +1,16 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { test } from "vitest";
-import { DirectoryConfigStore } from "../src/config-store/directory.js";
+import { stat } from "node:fs/promises";
 import {
 	ProfileNotFound,
 	SettingsConflict,
 } from "../src/config-store/index.js";
 import { ProfileActivity, ProfileBusyError } from "../src/profile-activity.js";
 import { ProfileService } from "../src/profile-service.js";
+import { test } from "./fixtures.js";
 
-test("deletion blocks while a profile is active and closes sessions before removing its data", async (t) => {
-	const root = await mkdtemp(join(tmpdir(), "profile-service-"));
-	t.onTestFinished(() => rm(root, { force: true, recursive: true }));
-	const store = new DirectoryConfigStore(root);
-	await store.init();
+test("deletion blocks while a profile is active and closes sessions before removing its data", async ({
+	store,
+}) => {
 	await store.createProfile("Kitchen", "kitchen");
 	const activity = new ProfileActivity();
 	const closing = Promise.withResolvers<void>();
@@ -54,11 +49,9 @@ test("deletion blocks while a profile is active and closes sessions before remov
 	assert.equal(activity.isDeleting("kitchen"), false);
 });
 
-test("settings writes return the new revision and reject stale edits", async (t) => {
-	const root = await mkdtemp(join(tmpdir(), "profile-settings-"));
-	t.onTestFinished(() => rm(root, { force: true, recursive: true }));
-	const store = new DirectoryConfigStore(root);
-	await store.init();
+test("settings writes return the new revision and reject stale edits", async ({
+	store,
+}) => {
 	const profiles = new ProfileService(store, new ProfileActivity(), {
 		closeProfileSessions() {},
 		publishProfileDeleted() {},

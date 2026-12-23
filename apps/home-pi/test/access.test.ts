@@ -3,77 +3,135 @@ import type { FastifyRequest } from "fastify";
 import { test } from "vitest";
 import { createAccess } from "../src/access.js";
 
-test("trusted Core socket clients cannot watch, delete, or change configuration", async () => {
+const coreAddress = "172.30.32.1";
+const supervisorAddress = "172.30.32.2";
+
+function coreRequest(url: string, origin?: string) {
+	return {
+		url,
+		headers: { host: "local-home-pi:8099", origin },
+		protocol: "http",
+		raw: { socket: { remoteAddress: coreAddress } },
+	} as unknown as FastifyRequest;
+}
+
+test("trusted Core clients can upgrade a socket but not send HTTP requests", async () => {
 	const access = createAccess(false, async () => false);
-	const request = (url: string, origin?: string) =>
-		({
-			url,
-			headers: { host: "local-home-pi:8099", origin },
-			protocol: "http",
-			raw: { socket: { remoteAddress: "172.30.32.1" } },
-		}) as unknown as FastifyRequest;
-	const socket = request("/api/sessions/ws");
-	assert.equal(await access.authorizeWebSocket(socket), true);
-	for (const operation of [
-		"session:create",
-		"session:observe",
-		"session:control",
-	] as const)
-		assert.equal(await access.authorize(socket, operation), true);
-	for (const operation of [
-		"session:list",
-		"session:delete",
-		"configuration:read",
-		"configuration:write",
-	] as const)
-		assert.equal(await access.authorize(socket, operation), false);
+	assert.equal(
+		await access.authorizeWebSocket(coreRequest("/api/sessions/ws")),
+		true,
+	);
 	assert.equal(
 		await access.authorizeWebSocket(
-			request("/api/sessions/ws", "http://local-home-pi:8099"),
+			coreRequest("/api/sessions/ws", "http://local-home-pi:8099"),
 		),
 		false,
 	);
-	assert.equal(access.allowRequest(request("/api/profiles")), false);
+	assert.equal(access.allowRequest(coreRequest("/api/profiles")), false);
 });
 
-test("HA socket upgrades require the Supervisor peer, an allowed origin and an administrator", async () => {
-	const access = createAccess(false, async (id) => id === "admin", [
-		"https://ha.example",
-	]);
-	const check = (origin?: string, user?: string, address = "172.30.32.2") =>
-		access.authorizeWebSocket({
+test.for([
+	{ operation: "session:create", allowed: true },
+	{ operation: "session:observe", allowed: true },
+	{ operation: "session:control", allowed: true },
+	{ operation: "session:list", allowed: false },
+	{ operation: "session:delete", allowed: false },
+	{ operation: "configuration:read", allowed: false },
+	{ operation: "configuration:write", allowed: false },
+] as const)(
+	"trusted Core socket: $operation allowed=$allowed",
+	async ({ operation, allowed }) => {
+		const access = createAccess(false, async () => false);
+		assert.equal(
+			await access.authorize(coreRequest("/api/sessions/ws"), operation),
+			allowed,
+		);
+	},
+);
+
+test.for([
+	{
+		scenario: "administrator on the same origin",
+		origin: "http://ha.local:8123",
+		user: "admin",
+		allowed: true,
+	},
+	{
+		scenario: "administrator on an allowed origin",
+		origin: "https://ha.example",
+		user: "admin",
+		allowed: true,
+	},
+	{
+		scenario: "unlisted origin",
+		origin: "https://elsewhere.example",
+		user: "admin",
+		allowed: false,
+	},
+	{ scenario: "missing origin", user: "admin", allowed: false },
+	{
+		scenario: "non-administrator",
+		origin: "https://ha.example",
+		user: "non-admin",
+		allowed: false,
+	},
+	{ scenario: "missing user ID", origin: "https://ha.example", allowed: false },
+	{
+		scenario: "non-Supervisor peer",
+		origin: "https://ha.example",
+		user: "admin",
+		address: "127.0.0.1",
+		allowed: false,
+	},
+])(
+	"HA socket upgrade: $scenario allowed=$allowed",
+	async ({ origin, user, address = supervisorAddress, allowed }) => {
+		const access = createAccess(false, async (id) => id === "admin", [
+			"https://ha.example",
+		]);
+		const request = {
 			url: "/api/sessions/ws",
 			headers: { host: "ha.local:8123", origin, "x-remote-user-id": user },
 			protocol: "http",
 			raw: { socket: { remoteAddress: address } },
-		} as unknown as FastifyRequest);
-	assert.equal(await check("http://ha.local:8123", "admin"), true);
-	assert.equal(await check("https://ha.example", "admin"), true);
-	assert.equal(await check("https://elsewhere.example", "admin"), false);
-	assert.equal(await check(undefined, "admin"), false);
-	assert.equal(await check("https://ha.example", "non-admin"), false);
-	assert.equal(await check("https://ha.example"), false);
-	assert.equal(await check("https://ha.example", "admin", "127.0.0.1"), false);
-});
+		} as unknown as FastifyRequest;
+		assert.equal(await access.authorizeWebSocket(request), allowed);
+	},
+);
 
-test("lending Assist tools requires both the Core peer and the shared token", () => {
-	const access = createAccess(false, async () => true, [], "bridge-token");
-	const check = (
-		authorization?: string,
-		address = "172.30.32.1",
-		origin?: string,
-	) =>
-		access.authorizeTurnTools({
+test.for([
+	{
+		scenario: "Core peer with the shared token",
+		authorization: "Bearer bridge-token",
+		allowed: true,
+	},
+	{ scenario: "missing token", allowed: false },
+	{
+		scenario: "wrong token",
+		authorization: "Bearer wrong-token!",
+		allowed: false,
+	},
+	{
+		scenario: "non-Core peer",
+		authorization: "Bearer bridge-token",
+		address: supervisorAddress,
+		allowed: false,
+	},
+	{
+		scenario: "browser origin",
+		authorization: "Bearer bridge-token",
+		origin: "http://ha.local",
+		allowed: false,
+	},
+])(
+	"lending Assist tools: $scenario allowed=$allowed",
+	({ authorization, address = coreAddress, origin, allowed }) => {
+		const access = createAccess(false, async () => true, [], "bridge-token");
+		const request = {
 			url: "/api/sessions/ws",
 			headers: { authorization, origin },
 			raw: { socket: { remoteAddress: address } },
-		} as unknown as FastifyRequest);
-	assert.equal(check("Bearer bridge-token"), true);
-	assert.equal(check(), false);
-	assert.equal(check("Bearer wrong-token!"), false);
-	assert.equal(check("Bearer bridge-token", "172.30.32.2"), false);
-	assert.equal(
-		check("Bearer bridge-token", "172.30.32.1", "http://ha.local"),
-		false,
-	);
-});
+		} as unknown as FastifyRequest;
+		assert.equal(access.authorizeTurnTools(request), allowed);
+	},
+);

@@ -1,15 +1,23 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { createSession, type PiSession } from "@home-pi/pi-runtime";
-import { test } from "vitest";
 import type { WebSocket } from "ws";
-import {
-	createPiServices,
-	createServer,
-	DirectoryConfigStore,
-} from "../src/index.js";
+import { createPiServices, createServer } from "../src/index.js";
+import { test } from "./fixtures.js";
+
+async function openSockets(app: Awaited<ReturnType<typeof createServer>>) {
+	await app.ready();
+	const sockets: WebSocket[] = [];
+	return {
+		async connect(headers?: Record<string, string>) {
+			const socket = await app.injectWS("/api/sessions/ws", { headers });
+			sockets.push(socket);
+			return { ...inbox(socket), terminate: () => socket.terminate() };
+		},
+		[Symbol.dispose]() {
+			for (const socket of sockets) socket.terminate();
+		},
+	};
+}
 
 function inbox(socket: WebSocket) {
 	const queued: unknown[] = [];
@@ -38,10 +46,7 @@ function inbox(socket: WebSocket) {
 
 test("WebSocket coordinates discovery, attachment and live turns", {
 	timeout: 5000,
-}, async () => {
-	const dir = await mkdtemp(join(tmpdir(), "pi-ws-"));
-	const store = new DirectoryConfigStore(dir);
-	await store.init();
+}, async ({ store }) => {
 	let finish = () => {};
 	const turn = new Promise<void>((resolve) => {
 		finish = resolve;
@@ -83,7 +88,7 @@ test("WebSocket coordinates discovery, attachment and live turns", {
 		await listing;
 		return snapshot;
 	};
-	const app = await createServer({
+	await using app = await createServer({
 		store,
 		sessions: service,
 		access: {
@@ -93,21 +98,14 @@ test("WebSocket coordinates discovery, attachment and live turns", {
 				operation !== "session:control" || req.headers["x-observer"] !== "1",
 		},
 	});
-	const sockets: WebSocket[] = [];
+	using sockets = await openSockets(app);
 	try {
-		await app.ready();
 		await assert.rejects(app.injectWS("/api/sessions/ws"), /403/);
-		for (const observer of [true, false])
-			sockets.push(
-				await app.injectWS("/api/sessions/ws", {
-					headers: {
-						origin: "http://localhost",
-						...(observer ? { "x-observer": "1" } : {}),
-					},
-				}),
-			);
-		const observer = inbox(sockets[0]);
-		const client = inbox(sockets[1]);
+		const observer = await sockets.connect({
+			origin: "http://localhost",
+			"x-observer": "1",
+		});
+		const client = await sockets.connect({ origin: "http://localhost" });
 		observer.send("list", "watch");
 		await started;
 		client.send("new", "create");
@@ -208,7 +206,7 @@ test("WebSocket coordinates discovery, attachment and live turns", {
 			ok: true,
 		});
 		assert.deepEqual(promptImages, [{ type: "image", ...maxImage }]);
-		sockets[1].terminate();
+		client.terminate();
 		assert.equal(service.sessionSnapshot("default", "pi-id").busy, true);
 		finish();
 		await observer.next();
@@ -234,18 +232,12 @@ test("WebSocket coordinates discovery, attachment and live turns", {
 	} finally {
 		release();
 		finish();
-		for (const socket of sockets) socket.terminate();
-		await app.close();
-		await rm(dir, { recursive: true, force: true });
 	}
 });
 
 test("image generation saves view-only Pi sessions without loading a chat agent", {
 	timeout: 5000,
-}, async () => {
-	const dir = await mkdtemp(join(tmpdir(), "pi-image-ws-"));
-	const store = new DirectoryConfigStore(dir);
-	await store.init();
+}, async ({ store }) => {
 	const image = {
 		type: "image" as const,
 		mimeType: "image/png",
@@ -270,7 +262,7 @@ test("image generation saves view-only Pi sessions without loading a chat agent"
 			return { image, model: "test-image" };
 		},
 	});
-	const app = await createServer({
+	await using app = await createServer({
 		store,
 		sessions,
 		access: {
@@ -280,15 +272,10 @@ test("image generation saves view-only Pi sessions without loading a chat agent"
 				operation !== req.headers["x-deny-operation"],
 		},
 	});
-	const sockets: WebSocket[] = [];
+	using sockets = await openSockets(app);
 	try {
-		await app.ready();
 		for (const operation of ["session:create", "session:control"]) {
-			const socket = await app.injectWS("/api/sessions/ws", {
-				headers: { "x-deny-operation": operation },
-			});
-			sockets.push(socket);
-			const client = inbox(socket);
+			const client = await sockets.connect({ "x-deny-operation": operation });
 			client.send("denied", "generate_image", { text: "Draw fruit" });
 			assert.deepEqual(await client.next(), {
 				kind: "response",
@@ -297,12 +284,8 @@ test("image generation saves view-only Pi sessions without loading a chat agent"
 				error: "FORBIDDEN",
 			});
 		}
-		const socket = await app.injectWS("/api/sessions/ws");
-		sockets.push(socket);
-		const client = inbox(socket);
-		const viewerSocket = await app.injectWS("/api/sessions/ws");
-		sockets.push(viewerSocket);
-		const viewer = inbox(viewerSocket);
+		const client = await sockets.connect();
+		const viewer = await sockets.connect();
 		viewer.send("watch", "watch");
 		await viewer.next();
 		client.send("generate", "generate_image", {
@@ -405,18 +388,12 @@ test("image generation saves view-only Pi sessions without loading a chat agent"
 		]);
 	} finally {
 		pending.resolve();
-		for (const socket of sockets) socket.terminate();
-		await app.close();
-		await rm(dir, { recursive: true, force: true });
 	}
 });
 
 test("Assist tools run through the originating socket and expire before the next turn", {
 	timeout: 5000,
-}, async (t) => {
-	const dir = await mkdtemp(join(tmpdir(), "pi-assist-ws-"));
-	const store = new DirectoryConfigStore(dir);
-	await store.init();
+}, async ({ store }) => {
 	const name = "remote_turn_on";
 	let invoke: (() => Promise<unknown>) | undefined;
 	const { sessions } = createPiServices(store, {
@@ -447,7 +424,7 @@ test("Assist tools run through the originating socket and expire before the next
 			return session;
 		},
 	});
-	const app = await createServer({
+	await using app = await createServer({
 		store,
 		sessions,
 		access: {
@@ -458,13 +435,7 @@ test("Assist tools run through the originating socket and expire before the next
 				req.headers.authorization === "Bearer test-bridge",
 		},
 	});
-	const sockets: WebSocket[] = [];
-	t.onTestFinished(async () => {
-		for (const socket of sockets) socket.terminate();
-		await app.close();
-		await rm(dir, { recursive: true, force: true });
-	});
-	await app.ready();
+	using sockets = await openSockets(app);
 	const { sessionId } = await sessions.createSession("default");
 	const target = { sessionId };
 	const assist = {
@@ -480,13 +451,8 @@ test("Assist tools run through the originating socket and expire before the next
 			},
 		],
 	};
-	const socket = await app.injectWS("/api/sessions/ws", {
-		headers: { authorization: "Bearer test-bridge" },
-	});
-	const plain = await app.injectWS("/api/sessions/ws");
-	sockets.push(socket, plain);
-	const owner = inbox(socket);
-	const other = inbox(plain);
+	const owner = await sockets.connect({ authorization: "Bearer test-bridge" });
+	const other = await sockets.connect();
 	other.send("deny", "turn", { ...target, text: "first", assist });
 	assert.deepEqual(await other.next(), {
 		kind: "response",

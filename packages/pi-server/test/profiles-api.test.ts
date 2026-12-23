@@ -1,19 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { PiSession } from "@home-pi/pi-runtime";
-import { test } from "vitest";
-import {
-	createPiServices,
-	createServer,
-	DirectoryConfigStore,
-} from "../src/index.js";
+import { createPiServices, createServer } from "../src/index.js";
+import { test } from "./fixtures.js";
 
-test("profile API manages identities and native settings", async () => {
-	const dir = await mkdtemp(join(tmpdir(), "profiles-api-"));
-	const store = new DirectoryConfigStore(dir);
-	await store.init();
+test("profile API manages identities and native settings", async ({
+	store,
+}) => {
 	const app = await createServer({
 		store,
 		profiles: createPiServices(store).profiles,
@@ -97,15 +91,12 @@ test("profile API manages identities and native settings", async () => {
 		);
 	} finally {
 		await app.close();
-		await rm(dir, { recursive: true, force: true });
 	}
 });
 
-test("profile deletion rejects active turns and notifies session observers", async (t) => {
-	const dir = await mkdtemp(join(tmpdir(), "profiles-delete-api-"));
-	t.onTestFinished(() => rm(dir, { recursive: true, force: true }));
-	const store = new DirectoryConfigStore(dir);
-	await store.init();
+test("profile deletion rejects active turns and notifies session observers", async ({
+	store,
+}) => {
 	const { id } = await store.createProfile("Kitchen");
 	const turn = Promise.withResolvers<void>();
 	const settled = Promise.withResolvers<void>();

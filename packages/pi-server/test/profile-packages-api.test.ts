@@ -1,34 +1,17 @@
 import assert from "node:assert/strict";
-import {
-	mkdir,
-	mkdtemp,
-	readFile,
-	rm,
-	symlink,
-	writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createSession } from "@home-pi/pi-runtime";
-import { test } from "vitest";
-import {
-	createPiServices,
-	createServer,
-	DirectoryConfigStore,
-} from "../src/index.js";
+import { createPiServices, createServer } from "../src/index.js";
+import { test } from "./fixtures.js";
 
-test("package routes return 503 when profiles exist but package management is unavailable", async (t) => {
-	const dir = await mkdtemp(join(tmpdir(), "profile-package-unavailable-"));
-	const store = new DirectoryConfigStore(dir);
-	await store.init();
-	const app = await createServer({
+test("package routes return 503 when profiles exist but package management is unavailable", async ({
+	store,
+}) => {
+	await using app = await createServer({
 		store,
 		profiles: createPiServices(store).profiles,
 		access: { allowRequest: () => true, authorize: () => true },
-	});
-	t.onTestFinished(async () => {
-		await app.close();
-		await rm(dir, { recursive: true, force: true });
 	});
 	const path = "/api/profiles/default/packages";
 	assert.equal((await app.inject(path)).statusCode, 503);
@@ -44,10 +27,9 @@ test("package routes return 503 when profiles exist but package management is un
 	);
 });
 
-test("package routes resolve profiles through the package service", async (t) => {
-	const dir = await mkdtemp(join(tmpdir(), "profile-package-lookup-"));
-	const store = new DirectoryConfigStore(dir);
-	await store.init();
+test("package routes resolve profiles through the package service", async ({
+	store,
+}) => {
 	let lookups = 0;
 	const getProfile = store.getProfile.bind(store);
 	store.getProfile = (id) => {
@@ -62,14 +44,10 @@ test("package routes resolve profiles through the package service", async (t) =>
 			});
 		return resolveProfile(id, options);
 	};
-	const app = await createServer({
+	await using app = await createServer({
 		store,
 		packages: createPiServices(store).packages,
 		access: { allowRequest: () => true, authorize: () => true },
-	});
-	t.onTestFinished(async () => {
-		await app.close();
-		await rm(dir, { recursive: true, force: true });
 	});
 	const list = (id: string) => app.inject(`/api/profiles/${id}/packages`);
 	const install = (id: string) =>
@@ -92,10 +70,10 @@ test("package routes resolve profiles through the package service", async (t) =>
 	assert.equal((await install("broken")).statusCode, 502);
 });
 
-test("adds and removes workspace packages while still listing and updating both scopes", async (t) => {
-	const dir = await mkdtemp(join(tmpdir(), "profile-package-"));
-	const store = new DirectoryConfigStore(join(dir, "data"));
-	await store.init();
+test("adds and removes workspace packages while still listing and updating both scopes", async ({
+	tempDir: dir,
+	store,
+}) => {
 	await store.createProfile("Other profile", "other");
 	const root = join(dir, "packages");
 	const workspaceFixture = join(root, "workspace-fixture");
@@ -124,17 +102,13 @@ test("adds and removes workspace packages while still listing and updating both 
 	};
 	const initial = await store.readProfileSettings("default");
 	await store.saveProfileSettings("default", settings, initial.revision);
-	const app = await createServer({
+	await using app = await createServer({
 		store,
 		...createPiServices(store, { localPackageRoot: root }),
 		access: {
 			allowRequest: () => true,
 			authorize: (req) => !req.headers["x-test-denied"],
 		},
-	});
-	t.onTestFinished(async () => {
-		await app.close();
-		await rm(dir, { recursive: true, force: true });
 	});
 	const settingsUrl = "/api/profiles/default/settings";
 	const packageUrl = "/api/profiles/default/packages";

@@ -6,30 +6,26 @@ import {
 	waitFor,
 } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, test as base, expect, vi } from "vitest";
+import { mockPreviewUrls } from "../test-utils/preview-urls";
 import ImageAttachments from "./ImageAttachments";
 
-const createObjectURL = vi.fn((file: File) => `blob:${file.name}`);
-const revokeObjectURL = vi.fn();
 const image = (name: string) =>
 	new File(["preview"], name, { type: "image/png" });
 
-beforeEach(() => {
-	vi.clearAllMocks();
-	vi.stubGlobal(
-		"URL",
-		class extends URL {
-			static createObjectURL = createObjectURL;
-			static revokeObjectURL = revokeObjectURL;
-		},
-	);
-});
+const test = base.extend(
+	"previewUrls",
+	{ auto: true },
+	// biome-ignore lint/correctness/noEmptyPattern: Vitest requires a destructured fixture context.
+	async ({}, { onCleanup }) => {
+		onCleanup(() => {
+			vi.unstubAllGlobals();
+		});
+		return mockPreviewUrls();
+	},
+);
 
-afterEach(() => {
-	cleanup();
-	vi.restoreAllMocks();
-	vi.unstubAllGlobals();
-});
+afterEach(cleanup);
 
 function renderAttachments(initial: File[] = []) {
 	const onAdd = vi.fn<(files: File[]) => void>();
@@ -56,10 +52,15 @@ function renderAttachments(initial: File[] = []) {
 	return { onAdd, onRemove };
 }
 
-test("opens the picker and previews the selected images", async () => {
+test("opens the picker and previews the selected images", async ({
+	onTestFinished,
+}) => {
 	const { onAdd } = renderAttachments();
 	const picker = screen.getByLabelText("Choose images");
 	const open = vi.spyOn(picker, "click");
+	onTestFinished(() => {
+		open.mockRestore();
+	});
 	fireEvent.click(screen.getByRole("button", { name: "Attach images" }));
 	expect(open).toHaveBeenCalledOnce();
 	const files = [image("first.png"), image("second.png")];
@@ -75,7 +76,9 @@ test("opens the picker and previews the selected images", async () => {
 	);
 });
 
-test("removes only the selected image and releases its preview URL", async () => {
+test("removes only the selected image and releases its preview URL", async ({
+	previewUrls,
+}) => {
 	const { onRemove } = renderAttachments([
 		image("keep.png"),
 		image("remove.png"),
@@ -88,5 +91,7 @@ test("removes only the selected image and releases its preview URL", async () =>
 		).not.toBeInTheDocument(),
 	);
 	expect(screen.getByRole("img", { name: "keep.png" })).toBeInTheDocument();
-	expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:remove.png");
+	expect(previewUrls.revokeObjectURL).toHaveBeenCalledExactlyOnceWith(
+		"blob:remove.png",
+	);
 });

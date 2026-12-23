@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type TestContext, test, vi } from "vitest";
+import { expect, vi } from "vitest";
+import { test } from "../../../test-support/fixtures.js";
 import {
 	createModelRuntime,
 	getProfileCapabilities,
@@ -10,9 +10,7 @@ import {
 	resolveProfileModel,
 } from "../src/profile-model.js";
 
-async function setup(t: TestContext) {
-	const root = await mkdtemp(join(tmpdir(), "pi-profile-model-"));
-	t.onTestFinished(() => rm(root, { force: true, recursive: true }));
+async function setup(root: string) {
 	const profile = {
 		profileDir: join(root, "profile"),
 		cwd: join(root, "workspace"),
@@ -79,30 +77,32 @@ async function setup(t: TestContext) {
 	};
 }
 
-test("resolveProfileModel leaves empty settings on automatic chat selection", async (t) => {
-	const { resolve, runtime } = await setup(t);
+test("resolveProfileModel leaves empty settings on automatic chat selection", async ({
+	tempDir,
+}) => {
+	const { resolve, runtime } = await setup(tempDir);
 	const lookup = vi.spyOn(runtime, "getModelOfType");
-	t.onTestFinished(() => {
-		lookup.mockRestore();
-	});
 	assert.deepEqual(await resolve(), { status: "automatic" });
-	assert.equal(lookup.mock.calls.length, 0);
+	expect(lookup).not.toHaveBeenCalled();
 });
 
-test("resolveProfileModel rejects incomplete settings", async (t) => {
-	const { profileSettings, resolve } = await setup(t);
-	for (const settings of [
-		{ defaultProvider: "localtest" },
-		{ defaultModel: "chat" },
-	]) {
+test.for([
+	{ missing: "model", settings: { defaultProvider: "localtest" } },
+	{ missing: "provider", settings: { defaultModel: "chat" } },
+])(
+	"resolveProfileModel rejects settings missing the $missing",
+	async ({ settings }, { tempDir }) => {
+		const { profileSettings, resolve } = await setup(tempDir);
 		await writeFile(profileSettings, JSON.stringify(settings));
 		assert.deepEqual(await resolve(), { status: "unavailable" });
-	}
-});
+	},
+);
 
-test("resolveProfileModel applies project, profile, and shared settings in that order", async (t) => {
+test("resolveProfileModel applies project, profile, and shared settings in that order", async ({
+	tempDir,
+}) => {
 	const { sharedSettings, profileSettings, projectSettings, resolve } =
-		await setup(t);
+		await setup(tempDir);
 	await writeFile(
 		sharedSettings,
 		JSON.stringify({ defaultProvider: "localtest", defaultModel: "chat" }),
@@ -119,8 +119,10 @@ test("resolveProfileModel applies project, profile, and shared settings in that 
 	assert.equal(await model(), "chat");
 });
 
-test("resolveProfileModel selects an available image model by its exact ID", async (t) => {
-	const { resolve, setProfile } = await setup(t);
+test("resolveProfileModel selects an available image model by its exact ID", async ({
+	tempDir,
+}) => {
+	const { resolve, setProfile } = await setup(tempDir);
 	await setProfile("image-with-reference");
 	const result = await resolve();
 	assert.equal(result.status, "image");
@@ -128,8 +130,10 @@ test("resolveProfileModel selects an available image model by its exact ID", asy
 	assert.deepEqual(result.model.input, ["text", "image"]);
 });
 
-test("resolveProfileModel does not substitute other models for an unknown or unauthenticated model", async (t) => {
-	const { runtime, resolve, setProfile } = await setup(t);
+test("resolveProfileModel does not substitute other models for an unknown or unauthenticated model", async ({
+	tempDir,
+}) => {
+	const { runtime, resolve, setProfile } = await setup(tempDir);
 	await setProfile("missing");
 	assert.deepEqual(await resolve(), { status: "unavailable" });
 	for (const type of ["chat", "image"] as const) {
@@ -139,80 +143,100 @@ test("resolveProfileModel does not substitute other models for an unknown or una
 	}
 });
 
-test("resolveProfileModel reports a model ID in both catalogs as ambiguous", async (t) => {
-	const { resolve, setProfile } = await setup(t);
+test("resolveProfileModel reports a model ID in both catalogs as ambiguous", async ({
+	tempDir,
+}) => {
+	const { resolve, setProfile } = await setup(tempDir);
 	await setProfile("both");
 	assert.deepEqual(await resolve(), { status: "ambiguous" });
 });
 
-test("resolveProfileModel refreshes Radius before looking in its catalog", async (t) => {
-	const { resolve, runtime, setProfile, signal } = await setup(t);
+test("resolveProfileModel refreshes Radius before looking in its catalog", async ({
+	tempDir,
+}) => {
+	const { resolve, runtime, setProfile, signal } = await setup(tempDir);
 	await setProfile("missing", "radius");
 	const refresh = vi.spyOn(runtime, "refresh").mockImplementation(async () => ({
 		aborted: false,
 		errors: {},
 	}));
 	const lookup = vi.spyOn(runtime, "getModelOfType").mockImplementation(() => {
-		assert.equal(refresh.mock.calls.length, 1);
+		expect(refresh).toHaveBeenCalledTimes(1);
 		return undefined;
 	});
-	t.onTestFinished(() => {
-		lookup.mockRestore();
-		refresh.mockRestore();
-	});
 	assert.deepEqual(await resolve(), { status: "unavailable" });
-	assert.deepEqual(refresh.mock.calls, [
-		[{ providers: ["radius"], allowNetwork: true, signal }],
-	]);
-	assert.deepEqual(lookup.mock.calls, [
-		["chat", "radius", "missing"],
-		["image", "radius", "missing"],
-	]);
+	expect(refresh).toHaveBeenCalledExactlyOnceWith({
+		providers: ["radius"],
+		allowNetwork: true,
+		signal,
+	});
+	expect(lookup).toHaveBeenCalledTimes(2);
+	expect(lookup).toHaveBeenNthCalledWith(1, "chat", "radius", "missing");
+	expect(lookup).toHaveBeenNthCalledWith(2, "image", "radius", "missing");
 });
 
-test("resolveProfileModel surfaces invalid shared or profile settings", async (t) => {
-	const { profileSettings, sharedSettings, resolve } = await setup(t);
-	for (const [value, error] of [
-		["{", /Invalid JSON/],
-		["[]", /Expected a JSON object/],
-		['{"defaultProvider":17}', /defaultProvider.*non-empty string/],
-		['{"defaultModel":" "}', /defaultModel.*non-empty string/],
-	] as const) {
+test.for([
+	{ value: "{", error: /Invalid JSON/ },
+	{ value: "[]", error: /Expected a JSON object/ },
+	{
+		value: '{"defaultProvider":17}',
+		error: /defaultProvider.*non-empty string/,
+	},
+	{ value: '{"defaultModel":" "}', error: /defaultModel.*non-empty string/ },
+])(
+	"resolveProfileModel rejects invalid shared settings: $value",
+	async ({ value, error }, { tempDir }) => {
+		const { sharedSettings, resolve } = await setup(tempDir);
 		await writeFile(sharedSettings, value);
-		await assert.rejects(resolve(), error);
-	}
-	await writeFile(sharedSettings, "{}");
+		await expect(resolve()).rejects.toThrow(error);
+	},
+);
+
+test("resolveProfileModel surfaces invalid profile settings", async ({
+	tempDir,
+}) => {
+	const { profileSettings, resolve } = await setup(tempDir);
 	await writeFile(profileSettings, "{");
-	await assert.rejects(resolve());
+	await expect(resolve()).rejects.toThrow();
 });
 
-test("getProfileCapabilities reports automatic chat without promising image input", async (t) => {
-	const { profile } = await setup(t);
+test("getProfileCapabilities reports automatic chat without promising image input", async ({
+	tempDir,
+}) => {
+	const { profile } = await setup(tempDir);
 	assert.deepEqual(await getProfileCapabilities(profile), {
 		status: "ready",
 		capabilities: { chat: true, generateImage: false, imageInput: false },
 	});
 });
 
-test("getProfileCapabilities maps model types and reference image support", async (t) => {
-	const { profile, setProfile } = await setup(t);
-	for (const [id, chat, generateImage, imageInput] of [
-		["chat", true, false, false],
-		["vision", true, false, true],
-		["image", false, true, false],
-		["image-with-reference", false, true, true],
-	] as const) {
+test.for([
+	{ id: "chat", chat: true, generateImage: false, imageInput: false },
+	{ id: "vision", chat: true, generateImage: false, imageInput: true },
+	{ id: "image", chat: false, generateImage: true, imageInput: false },
+	{
+		id: "image-with-reference",
+		chat: false,
+		generateImage: true,
+		imageInput: true,
+	},
+])(
+	"getProfileCapabilities maps capabilities for $id",
+	async ({ id, chat, generateImage, imageInput }, { tempDir }) => {
+		const { profile, setProfile } = await setup(tempDir);
 		await setProfile(id);
 		assert.deepEqual(await getProfileCapabilities(profile), {
 			status: "ready",
 			model: { provider: "localtest", id },
 			capabilities: { chat, generateImage, imageInput },
 		});
-	}
-});
+	},
+);
 
-test("getProfileCapabilities returns no capabilities for ambiguous or unavailable models", async (t) => {
-	const { profile, setProfile } = await setup(t);
+test("getProfileCapabilities returns no capabilities for ambiguous or unavailable models", async ({
+	tempDir,
+}) => {
+	const { profile, setProfile } = await setup(tempDir);
 	await setProfile("both");
 	assert.deepEqual(await getProfileCapabilities(profile), {
 		status: "ambiguous",

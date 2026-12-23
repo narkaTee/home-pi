@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { PiSession, Profile } from "@home-pi/pi-runtime";
-import { test, vi } from "vitest";
-import { DirectoryConfigStore } from "../src/config-store/directory.js";
+import { vi } from "vitest";
 import type { ConfigStore } from "../src/config-store/index.js";
 import { ProfileActivity } from "../src/profile-activity.js";
 import { SessionService } from "../src/session-service.js";
+import { test } from "./fixtures.js";
 
 function sessionService(store: ConfigStore, factory: () => Promise<PiSession>) {
 	return new SessionService(store, new ProfileActivity(), factory);
@@ -56,10 +53,9 @@ test("loaded sessions are scoped to a profile even when Pi IDs match", async () 
 	}
 });
 
-test("session deletion blocks concurrent opens and repeated deletes", async () => {
-	const root = await mkdtemp(join(tmpdir(), "session-delete-"));
-	const store = new DirectoryConfigStore(root);
-	await store.init();
+test("session deletion blocks concurrent opens and repeated deletes", async ({
+	store,
+}) => {
 	let release = () => {};
 	let entered = () => {};
 	const pending = new Promise<void>((resolve) => {
@@ -100,19 +96,18 @@ test("session deletion blocks concurrent opens and repeated deletes", async () =
 		await deletion;
 	} finally {
 		release();
-		await rm(root, { recursive: true, force: true });
 	}
 });
 
-test("idle eviction resets on open and waits until a running turn settles", async (t) => {
+test("idle eviction resets on open and waits until a running turn settles", async ({
+	store,
+	onTestFinished,
+}) => {
 	const idle = 10 * 60 * 1000;
 	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-	t.onTestFinished(() => {
+	onTestFinished(() => {
 		vi.useRealTimers();
 	});
-	const root = await mkdtemp(join(tmpdir(), "session-idle-"));
-	const store = new DirectoryConfigStore(root);
-	await store.init();
 	let finish = () => {};
 	const turn = new Promise<void>((resolve) => {
 		finish = resolve;
@@ -172,7 +167,6 @@ test("idle eviction resets on open and waits until a running turn settles", asyn
 		finish();
 		shutdownRelease.resolve();
 		await service.close();
-		await rm(root, { recursive: true, force: true });
 	}
 });
 
@@ -258,10 +252,9 @@ test("server close aborts turns and drains runtimes already starting", {
 	}
 });
 
-test("session registry creates, observes, and protects active sessions", async () => {
-	const root = await mkdtemp(join(tmpdir(), "session-service-"));
-	const store = new DirectoryConfigStore(root);
-	await store.init();
+test("session registry creates, observes, and protects active sessions", async ({
+	store,
+}) => {
 	let finish = () => {};
 	let started = () => {};
 	const began = new Promise<void>((resolve) => {
@@ -318,6 +311,5 @@ test("session registry creates, observes, and protects active sessions", async (
 	} finally {
 		finish();
 		unsubscribe();
-		await rm(root, { recursive: true, force: true });
 	}
 });

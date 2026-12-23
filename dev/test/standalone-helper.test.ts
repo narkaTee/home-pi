@@ -1,28 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import {
-	mkdir,
-	mkdtemp,
-	readFile,
-	rm,
-	stat,
-	writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { test } from "vitest";
-
-async function writeJson(path: string, value: unknown) {
-	await writeFile(path, JSON.stringify(value));
-}
+import { test } from "../../test-support/fixtures.js";
+import { writeJson } from "./fixtures.js";
 
 async function readJson(path: string) {
 	return JSON.parse(await readFile(path, "utf8"));
 }
 
-test("standalone helper re-syncs config without replacing runtime data", async (t) => {
-	const root = await mkdtemp(join(tmpdir(), "pi-helper-"));
-	t.onTestFinished(() => rm(root, { recursive: true, force: true }));
+test("standalone helper re-syncs config without replacing runtime data", async ({
+	tempDir: root,
+}) => {
 	const bin = join(root, "bin");
 	const config = join(root, "config");
 	const data = join(root, "data");
@@ -130,18 +119,18 @@ async function mockStandalone(root: string) {
 	return { run, data, config, log };
 }
 
-test("a failed standalone build does not replace the running container", async (t) => {
-	const root = await mkdtemp(join(tmpdir(), "pi-helper-build-"));
-	t.onTestFinished(() => rm(root, { recursive: true, force: true }));
+test("a failed standalone build does not replace the running container", async ({
+	tempDir: root,
+}) => {
 	const { run, log } = await mockStandalone(root);
 	const result = run(["up"]);
 	assert.equal(result.status, 29, result.stderr);
 	assert.equal(await readFile(log, "utf8"), "build\n");
 });
 
-test("standalone reset requires confirmation and leaves configuration intact", async (t) => {
-	const root = await mkdtemp(join(tmpdir(), "pi-helper-reset-"));
-	t.onTestFinished(() => rm(root, { recursive: true, force: true }));
+test("standalone reset requires confirmation and leaves configuration intact", async ({
+	tempDir: root,
+}) => {
 	const { run, data, config, log } = await mockStandalone(root);
 	const declined = run(["reset"], "n\n");
 	assert.equal(declined.status, 0, declined.stderr);

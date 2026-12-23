@@ -1,17 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { test } from "vitest";
+import { rm, stat } from "node:fs/promises";
 import { DirectoryConfigStore } from "../src/config-store/directory.js";
 import {
 	InvalidProfileId,
 	ProfileNotFound,
 } from "../src/config-store/index.js";
+import { test } from "./fixtures.js";
 
-test("directory store seeds only missing app profiles", async (t) => {
-	const root = await mkdtemp(join(tmpdir(), "config-store-seeds-"));
-	t.onTestFinished(() => rm(root, { force: true, recursive: true }));
+test("directory store seeds only missing app profiles", async ({
+	tempDir: root,
+}) => {
 	const store = new DirectoryConfigStore(root, [
 		{ id: "conversation", name: "Conversation" },
 		{ id: "ai-task", name: "AI Task" },
@@ -39,9 +37,9 @@ test("directory store seeds only missing app profiles", async (t) => {
 	assert.ok((await stat(store.workspaceDir("ai-task"))).isDirectory());
 });
 
-test("directory store resolves private workspaces lazily", async (t) => {
-	const root = await mkdtemp(join(tmpdir(), "config-store-directory-"));
-	t.onTestFinished(() => rm(root, { force: true, recursive: true }));
+test("directory store resolves private workspaces lazily", async ({
+	tempDir: root,
+}) => {
 	const store = new DirectoryConfigStore(root);
 	await store.init();
 	await store.createProfile("Older profile", "old");
