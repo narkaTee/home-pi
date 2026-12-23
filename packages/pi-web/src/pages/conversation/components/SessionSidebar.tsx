@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
-import type { Profile } from "../api";
-import type { SessionSummary } from "../session-client";
+import type { Profile } from "../../../api";
+import type { SessionSummary } from "../../../session-client";
 
 export default function SessionSidebar(props: {
 	profiles: Profile[];

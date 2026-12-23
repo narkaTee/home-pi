@@ -5,7 +5,7 @@ import {
 	useContext,
 } from "solid-js";
 import type { Profile } from "./api";
-import type { createConversationState } from "./conversation-state";
+import type { createConversationState } from "./pages/conversation/conversation-state";
 
 export interface AppContextValue {
 	conversation: ReturnType<typeof createConversationState>;

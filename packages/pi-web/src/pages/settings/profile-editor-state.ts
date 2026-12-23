@@ -6,8 +6,8 @@ import {
 	jsonOptions,
 	message,
 	type Profile,
-} from "./api";
-import type { AppContextValue } from "./app-context";
+} from "../../api";
+import type { AppContextValue } from "../../app-context";
 
 type Settings = Record<string, unknown>;
 export type PackageAction = "install" | "update" | "remove";

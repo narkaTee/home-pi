@@ -7,7 +7,7 @@ import {
 } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { afterEach, test as base, expect, vi } from "vitest";
-import { mockPreviewUrls } from "../test-utils/preview-urls";
+import { mockPreviewUrls } from "../../../test-utils/preview-urls";
 import ImageAttachments from "./ImageAttachments";
 
 const image = (name: string) =>

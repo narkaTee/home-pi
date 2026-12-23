@@ -8,8 +8,11 @@ import {
 } from "@solidjs/testing-library";
 import { createSignal, flush, Show } from "solid-js";
 import { afterEach, expect, test, vi } from "vitest";
+import {
+	profiles as fixtureProfiles,
+	mockAppApi,
+} from "../../../test-utils/app-api";
 import { createProfileEditor } from "../profile-editor-state";
-import { profiles as fixtureProfiles, mockAppApi } from "../test-utils/app-api";
 import ProfileEditor from "./ProfileEditor";
 
 afterEach(() => {

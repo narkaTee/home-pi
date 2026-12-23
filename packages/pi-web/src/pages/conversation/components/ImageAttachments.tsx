@@ -1,5 +1,5 @@
 import { For, onCleanup, type ParentProps, Show } from "solid-js";
-import { imageMimeTypes } from "../session-client";
+import { imageMimeTypes } from "../../../session-client";
 
 function AttachmentPreview(props: {
 	file: File;

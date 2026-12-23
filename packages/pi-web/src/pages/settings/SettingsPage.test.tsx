@@ -1,8 +1,8 @@
 import { fireEvent, screen, within } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { expect, test, vi } from "vitest";
-import { reply } from "../test-utils/app-api";
-import { cleanUpWebTests, renderApp } from "../test-utils/render-app";
+import { reply } from "../../test-utils/app-api";
+import { cleanUpWebTests, renderApp } from "../../test-utils/render-app";
 
 cleanUpWebTests();
 

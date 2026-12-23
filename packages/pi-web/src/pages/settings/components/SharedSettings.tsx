@@ -1,5 +1,5 @@
 import { createMemo, createSignal } from "solid-js";
-import { api, jsonObject, jsonOptions, message } from "../api";
+import { api, jsonObject, jsonOptions, message } from "../../../api";
 
 export function createSharedSettings() {
 	const [file, setFile] = createSignal("shared-settings.json");

@@ -1,5 +1,5 @@
 import { For } from "solid-js";
-import type { Profile } from "../api";
+import type { Profile } from "../../../api";
 
 export default function ProfileList(props: {
 	profiles: Profile[];

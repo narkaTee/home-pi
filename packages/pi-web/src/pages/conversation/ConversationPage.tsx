@@ -1,22 +1,18 @@
 import { createEffect, onCleanup, Show } from "solid-js";
-import type { Profile } from "../api";
-import type { createConversationState } from "../conversation-state";
-import ConversationComposer from "./ConversationComposer";
-import SessionDiagnostics from "./SessionDiagnostics";
-import SessionSidebar from "./SessionSidebar";
-import Transcript from "./Transcript";
+import { useAppContext } from "../../app-context";
+import ConversationComposer from "./components/ConversationComposer";
+import SessionDiagnostics from "./components/SessionDiagnostics";
+import SessionSidebar from "./components/SessionSidebar";
+import Transcript from "./components/Transcript";
 
-export default function Conversation(props: {
-	profiles: Profile[];
-	state: ReturnType<typeof createConversationState>;
-}) {
-	const state = props.state;
+export default function ConversationPage() {
+	const { profiles, conversation: state } = useAppContext();
 	const connected = () => state.connection() === "connected";
 	let discovery: AbortController | undefined;
 	onCleanup(() => discovery?.abort());
 	createEffect(
 		() =>
-			connected() && props.profiles.some(({ id }) => id === state.profile())
+			connected() && profiles().some(({ id }) => id === state.profile())
 				? state.profile()
 				: undefined,
 		(id) => {
@@ -35,7 +31,7 @@ export default function Conversation(props: {
 			return "The configured model matches both chat and image generation.";
 		return connected() &&
 			!state.capabilities() &&
-			props.profiles.some(({ id }) => id === state.profile())
+			profiles().some(({ id }) => id === state.profile())
 			? "Checking profile capabilities…"
 			: "";
 	};
@@ -43,8 +39,8 @@ export default function Conversation(props: {
 		() =>
 			state.connection() === "connected" &&
 			!state.working() &&
-			!props.profiles.some((profile) => profile.id === state.profile())
-				? props.profiles[0]?.id
+			!profiles().some((profile) => profile.id === state.profile())
+				? profiles()[0]?.id
 				: undefined,
 		(fallback) => {
 			if (fallback) queueMicrotask(() => void state.changeProfile(fallback));
@@ -57,7 +53,7 @@ export default function Conversation(props: {
 			</div>
 			<div class="card-content settings-layout">
 				<SessionSidebar
-					profiles={props.profiles}
+					profiles={profiles()}
 					profile={state.profile()}
 					sessions={state.sessions()}
 					selectedSession={state.session()}

@@ -7,7 +7,7 @@ import {
 } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { afterEach, expect, test, vi } from "vitest";
-import { mockAppApi, reply } from "../test-utils/app-api";
+import { mockAppApi, reply } from "../../../test-utils/app-api";
 import SharedSettings, { createSharedSettings } from "./SharedSettings";
 
 afterEach(() => {

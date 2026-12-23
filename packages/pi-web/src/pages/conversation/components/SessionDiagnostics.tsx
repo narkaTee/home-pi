@@ -1,5 +1,5 @@
 import { createSignal, Show } from "solid-js";
-import type { Message, SessionEvent } from "../session-client";
+import type { Message, SessionEvent } from "../../../session-client";
 
 export default function SessionDiagnostics(props: {
 	messages: Message[];

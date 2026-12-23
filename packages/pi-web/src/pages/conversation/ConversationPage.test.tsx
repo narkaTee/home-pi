@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { expect, test } from "vitest";
-import { cleanUpWebTests, renderApp } from "../test-utils/render-app";
+import { cleanUpWebTests, renderApp } from "../../test-utils/render-app";
 
 cleanUpWebTests();
 

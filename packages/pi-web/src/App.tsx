@@ -2,7 +2,7 @@ import { useLocation } from "@solidjs/router";
 import { createSignal, Loading, onSettled, Show } from "solid-js";
 import { api, message, type Profile } from "./api";
 import { AppContext } from "./app-context";
-import { createConversationState } from "./conversation-state";
+import { createConversationState } from "./pages/conversation/conversation-state";
 import { Router } from "./router";
 import "./style.css";
 

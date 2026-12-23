@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
+import { imageMimeTypes, type Message } from "../../../session-client";
 import type { ToolActivity } from "../conversation-state";
-import { imageMimeTypes, type Message } from "../session-client";
 
 function TranscriptMessage(props: { message: Message; partial?: boolean }) {
 	return (

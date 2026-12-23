@@ -1,9 +1,9 @@
 import { cleanup, render, waitFor } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { afterEach, expect, test, vi } from "vitest";
+import { mockAppApi } from "../../test-utils/app-api";
+import { mockSessionSocket } from "../../test-utils/session-socket";
 import { createConversationState } from "./conversation-state";
-import { mockAppApi } from "./test-utils/app-api";
-import { mockSessionSocket } from "./test-utils/session-socket";
 
 afterEach(() => {
 	cleanup();

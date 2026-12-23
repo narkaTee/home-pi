@@ -1,5 +1,5 @@
 import { createSignal, onSettled } from "solid-js";
-import { api, message, type ProfileCapabilities } from "./api";
+import { api, message, type ProfileCapabilities } from "../../api";
 import {
 	connectSessions,
 	imageMimeTypes,
@@ -9,7 +9,7 @@ import {
 	type SessionSummary,
 	type SessionTarget,
 	type TurnImage,
-} from "./session-client";
+} from "../../session-client";
 
 export interface ToolActivity {
 	id: string;

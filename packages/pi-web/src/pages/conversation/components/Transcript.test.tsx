@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, test } from "vitest";
-import type { Message } from "../session-client";
+import type { Message } from "../../../session-client";
 import Transcript from "./Transcript";
 
 afterEach(cleanup);
