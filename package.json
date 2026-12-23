@@ -14,18 +14,20 @@
 		"dev:backend": "bash dev/local-backend",
 		"dev:frontend": "npm run dev -w @home-pi/pi-web",
 		"build": "npm run build -w @home-pi/pi-web && npm run build -w @home-pi/pi-runtime && npm run build -w @home-pi/pi-server && npm run build -w @home-pi/app && npm run build -w @home-pi/standalone-server",
-		"test": "npm run build && npm run test -w @home-pi/pi-web && tsx --test packages/pi-runtime/test/*.test.ts packages/pi-server/test/*.test.ts apps/home-pi/test/*.test.ts dev/test/*.test.ts",
+		"test": "concurrently --names pi-web,pi-runtime,pi-server,app,standalone-server,dev \"npm test -w @home-pi/pi-web\" \"npm test -w @home-pi/pi-runtime\" \"npm test -w @home-pi/pi-server\" \"npm test -w @home-pi/app\" \"npm test -w @home-pi/standalone-server\" \"npm run test:dev\"",
 		"lint": "npm run check:biome && npm run lint:python",
 		"lint:python": "uv run --locked ruff check --fix && uv run --locked ruff format",
 		"check:biome": "biome check --write --error-on-warnings .",
 		"check:types": "npm run build",
-		"check": "npm run check:biome && npm run check:types"
+		"check": "npm run check:biome && npm run check:types",
+		"test:dev": "vitest run"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.9",
 		"@types/node": "^26.6.6",
 		"concurrently": "^10.0.7",
 		"tsx": "^4.23.15",
-		"typescript": "^7.0.2"
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2"
 	}
 }

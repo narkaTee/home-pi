@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
 import { createServer, DirectoryConfigStore } from "@home-pi/pi-server";
+import { test } from "vitest";
 import { createAccess } from "../src/access.js";
 
 test("editor requires verified administrator and fails closed", async () => {

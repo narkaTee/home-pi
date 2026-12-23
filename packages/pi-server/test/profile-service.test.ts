@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { DirectoryConfigStore } from "../src/config-store/directory.js";
 import {
 	ProfileNotFound,
@@ -13,7 +13,7 @@ import { ProfileService } from "../src/profile-service.js";
 
 test("deletion blocks while a profile is active and closes sessions before removing its data", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "profile-service-"));
-	t.after(() => rm(root, { force: true, recursive: true }));
+	t.onTestFinished(() => rm(root, { force: true, recursive: true }));
 	const store = new DirectoryConfigStore(root);
 	await store.init();
 	await store.createProfile("Kitchen", "kitchen");
@@ -56,7 +56,7 @@ test("deletion blocks while a profile is active and closes sessions before remov
 
 test("settings writes return the new revision and reject stale edits", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "profile-settings-"));
-	t.after(() => rm(root, { force: true, recursive: true }));
+	t.onTestFinished(() => rm(root, { force: true, recursive: true }));
 	const store = new DirectoryConfigStore(root);
 	await store.init();
 	const profiles = new ProfileService(store, new ProfileActivity(), {

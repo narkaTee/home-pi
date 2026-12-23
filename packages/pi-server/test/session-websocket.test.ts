@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
 import { createSession, type PiSession } from "@home-pi/pi-runtime";
+import { test } from "vitest";
 import type { WebSocket } from "ws";
 import {
 	createPiServices,
@@ -459,7 +459,7 @@ test("Assist tools run through the originating socket and expire before the next
 		},
 	});
 	const sockets: WebSocket[] = [];
-	t.after(async () => {
+	t.onTestFinished(async () => {
 		for (const socket of sockets) socket.terminate();
 		await app.close();
 		await rm(dir, { recursive: true, force: true });

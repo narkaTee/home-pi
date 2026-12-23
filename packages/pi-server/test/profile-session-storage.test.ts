@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
 import { createSession, listSessions } from "@home-pi/pi-runtime";
+import { test, vi } from "vitest";
 import { createPiServices, DirectoryConfigStore } from "../src/index.js";
 
 test("Pi session history survives idle eviction and reopens by Pi ID", async (t) => {
-	t.mock.timers.enable({ apis: ["setTimeout"] });
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+	t.onTestFinished(() => {
+		vi.useRealTimers();
+	});
 	const root = await mkdtemp(join(tmpdir(), "pi-session-storage-"));
 	try {
 		const store = new DirectoryConfigStore(join(root, "data"));
@@ -70,9 +73,9 @@ test("Pi session history survives idle eviction and reopens by Pi ID", async (t)
 		}
 		const { sessions: service } = createPiServices(store);
 		await service.openSession(profile.id, id);
-		t.mock.timers.tick(10 * 60 * 1000 - 1);
+		vi.advanceTimersByTime(10 * 60 * 1000 - 1);
 		assert.equal(service.sessionSnapshot(profile.id, id).sessionId, id);
-		t.mock.timers.tick(1);
+		vi.advanceTimersByTime(1);
 		assert.throws(
 			() => service.sessionSnapshot(profile.id, id),
 			/SESSION_LOST/,
@@ -87,7 +90,7 @@ test("Pi session history survives idle eviction and reopens by Pi ID", async (t)
 						message.role === "user" && message.content === "stored message",
 				),
 		);
-		t.mock.timers.tick(10 * 60 * 1000);
+		vi.advanceTimersByTime(10 * 60 * 1000);
 		await service.close();
 		await assert.rejects(
 			createSession(

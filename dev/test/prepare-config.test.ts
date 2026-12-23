@@ -12,7 +12,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { prepareConfig } from "../helpers/prepare-config.ts";
 
 async function writeJson(path: string, value: unknown) {
@@ -21,7 +21,7 @@ async function writeJson(path: string, value: unknown) {
 
 test("prepares shared and profile files without including runtime or dependency data", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "pi-config-stage-"));
-	t.after(() => rm(root, { recursive: true, force: true }));
+	t.onTestFinished(() => rm(root, { recursive: true, force: true }));
 	const source = join(root, "source");
 	const stage = join(root, "stage");
 	const data = join(root, "data");
@@ -87,7 +87,7 @@ test("prepares shared and profile files without including runtime or dependency 
 
 test("rejects invalid profile metadata and removes the partial bundle", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "pi-config-invalid-"));
-	t.after(() => rm(root, { recursive: true, force: true }));
+	t.onTestFinished(() => rm(root, { recursive: true, force: true }));
 	const source = join(root, "source");
 	const stage = join(root, "stage");
 	const profile = join(source, "profiles", "conversation");
@@ -105,7 +105,7 @@ test("rejects invalid profile metadata and removes the partial bundle", async (t
 
 test("does not follow symbolic links to files outside the config tree", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "pi-config-link-"));
-	t.after(() => rm(root, { recursive: true, force: true }));
+	t.onTestFinished(() => rm(root, { recursive: true, force: true }));
 	const source = join(root, "source");
 	const stage = join(root, "stage");
 	const outside = join(root, "outside.json");

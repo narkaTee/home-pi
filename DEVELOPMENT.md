@@ -4,7 +4,10 @@ Run `npm ci` from the repository root to install the JavaScript dependencies. Se
 
 ## Tests
 
-- `npm test` builds the workspace and runs the web, server, app, and dev helper tests.
+- `npm test` runs all workspace and dev helper Vitest suites in parallel. No build is required.
+- `npm test -w @home-pi/pi-server` runs just the Pi server package suite. Use the same command with any other workspace name to run its suite.
+- `npm run test:dev` runs just the dev helper suite.
+- `npm run build` builds the workspace and checks TypeScript separately.
 - `uv run --locked pytest` runs the Home Assistant integration tests in `tests/components/home_pi/`, outside the files installed by the Marketplace.
 
 ## Lint and format

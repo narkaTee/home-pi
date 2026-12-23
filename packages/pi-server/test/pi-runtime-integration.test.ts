@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
 import { createSession } from "@home-pi/pi-runtime";
+import { test } from "vitest";
 import { DirectoryConfigStore } from "../src/config-store/directory.js";
 import { createPiServices, createServer } from "../src/index.js";
 
 test("closing the server runs native Pi session shutdown hooks", async (t) => {
 	const dir = await mkdtemp(join(tmpdir(), "pi-runtime-shutdown-"));
-	t.after(() => rm(dir, { recursive: true, force: true }));
+	t.onTestFinished(() => rm(dir, { recursive: true, force: true }));
 	const store = new DirectoryConfigStore(join(dir, "data"));
 	await store.init();
 	const marker = join(dir, "shutdown");

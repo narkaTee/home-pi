@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type TestContext, test } from "node:test";
 import { generateProfileImage } from "@home-pi/pi-runtime";
+import { type TestContext, test } from "vitest";
 import {
 	createPiServices,
 	createServer,
@@ -14,7 +14,7 @@ async function setup(t: TestContext) {
 	const data = await mkdtemp(join(tmpdir(), "pi-capabilities-"));
 	const cleanup = () => rm(data, { force: true, recursive: true });
 	let close: (() => Promise<void>) | undefined;
-	t.after(async () => {
+	t.onTestFinished(async () => {
 		try {
 			await close?.();
 		} finally {

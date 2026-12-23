@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { createServer, type Operation } from "../src/index.js";
 
 test("each API route enforces its declared operation", async () => {

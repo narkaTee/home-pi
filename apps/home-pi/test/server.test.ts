@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
 import {
 	createPiServices,
 	createServer,
 	DirectoryConfigStore,
 } from "@home-pi/pi-server";
+import { test } from "vitest";
 import { createAccess } from "../src/access.js";
 import { registerFrontend } from "../src/frontend.js";
 

@@ -9,8 +9,8 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
 import { createSession } from "@home-pi/pi-runtime";
+import { test } from "vitest";
 import {
 	createPiServices,
 	createServer,
@@ -26,7 +26,7 @@ test("package routes return 503 when profiles exist but package management is un
 		profiles: createPiServices(store).profiles,
 		access: { allowRequest: () => true, authorize: () => true },
 	});
-	t.after(async () => {
+	t.onTestFinished(async () => {
 		await app.close();
 		await rm(dir, { recursive: true, force: true });
 	});
@@ -67,7 +67,7 @@ test("package routes resolve profiles through the package service", async (t) =>
 		packages: createPiServices(store).packages,
 		access: { allowRequest: () => true, authorize: () => true },
 	});
-	t.after(async () => {
+	t.onTestFinished(async () => {
 		await app.close();
 		await rm(dir, { recursive: true, force: true });
 	});
@@ -132,7 +132,7 @@ test("adds and removes workspace packages while still listing and updating both 
 			authorize: (req) => !req.headers["x-test-denied"],
 		},
 	});
-	t.after(async () => {
+	t.onTestFinished(async () => {
 		await app.close();
 		await rm(dir, { recursive: true, force: true });
 	});

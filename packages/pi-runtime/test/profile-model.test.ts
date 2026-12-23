@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type TestContext, test } from "node:test";
+import { type TestContext, test, vi } from "vitest";
 import {
 	createModelRuntime,
 	getProfileCapabilities,
@@ -12,7 +12,7 @@ import {
 
 async function setup(t: TestContext) {
 	const root = await mkdtemp(join(tmpdir(), "pi-profile-model-"));
-	t.after(() => rm(root, { force: true, recursive: true }));
+	t.onTestFinished(() => rm(root, { force: true, recursive: true }));
 	const profile = {
 		profileDir: join(root, "profile"),
 		cwd: join(root, "workspace"),
@@ -81,9 +81,12 @@ async function setup(t: TestContext) {
 
 test("resolveProfileModel leaves empty settings on automatic chat selection", async (t) => {
 	const { resolve, runtime } = await setup(t);
-	const lookup = t.mock.method(runtime, "getModelOfType");
+	const lookup = vi.spyOn(runtime, "getModelOfType");
+	t.onTestFinished(() => {
+		lookup.mockRestore();
+	});
 	assert.deepEqual(await resolve(), { status: "automatic" });
-	assert.equal(lookup.mock.callCount(), 0);
+	assert.equal(lookup.mock.calls.length, 0);
 });
 
 test("resolveProfileModel rejects incomplete settings", async (t) => {
@@ -145,26 +148,26 @@ test("resolveProfileModel reports a model ID in both catalogs as ambiguous", asy
 test("resolveProfileModel refreshes Radius before looking in its catalog", async (t) => {
 	const { resolve, runtime, setProfile, signal } = await setup(t);
 	await setProfile("missing", "radius");
-	const refresh = t.mock.method(runtime, "refresh", async () => ({
+	const refresh = vi.spyOn(runtime, "refresh").mockImplementation(async () => ({
 		aborted: false,
 		errors: {},
 	}));
-	const lookup = t.mock.method(runtime, "getModelOfType", () => {
-		assert.equal(refresh.mock.callCount(), 1);
+	const lookup = vi.spyOn(runtime, "getModelOfType").mockImplementation(() => {
+		assert.equal(refresh.mock.calls.length, 1);
 		return undefined;
 	});
+	t.onTestFinished(() => {
+		lookup.mockRestore();
+		refresh.mockRestore();
+	});
 	assert.deepEqual(await resolve(), { status: "unavailable" });
-	assert.deepEqual(
-		refresh.mock.calls.map(({ arguments: args }) => args),
-		[[{ providers: ["radius"], allowNetwork: true, signal }]],
-	);
-	assert.deepEqual(
-		lookup.mock.calls.map(({ arguments: args }) => args),
-		[
-			["chat", "radius", "missing"],
-			["image", "radius", "missing"],
-		],
-	);
+	assert.deepEqual(refresh.mock.calls, [
+		[{ providers: ["radius"], allowNetwork: true, signal }],
+	]);
+	assert.deepEqual(lookup.mock.calls, [
+		["chat", "radius", "missing"],
+		["image", "radius", "missing"],
+	]);
 });
 
 test("resolveProfileModel surfaces invalid shared or profile settings", async (t) => {

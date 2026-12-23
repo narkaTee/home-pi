@@ -10,6 +10,9 @@
 		"includes": [
 			"biome.json",
 			"package.json",
+			"vitest.config.ts",
+			"apps/*/vitest.config.ts",
+			"packages/*/vitest.config.ts",
 			"dev/**/*.ts",
 			"apps/*/package.json",
 			"apps/*/tsconfig*.json",

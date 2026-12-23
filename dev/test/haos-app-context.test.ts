@@ -10,12 +10,12 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { stageHaosApp } from "../helpers/haos-app-context.ts";
 
 test("HAOS staging includes the Supervisor build inputs but not local runtime data", async (t) => {
 	const temp = await mkdtemp(join(tmpdir(), "haos-context-"));
-	t.after(() => rm(temp, { recursive: true, force: true }));
+	t.onTestFinished(() => rm(temp, { recursive: true, force: true }));
 	const root = join(temp, "repo");
 	const context = join(temp, "context");
 	const fixtures = [

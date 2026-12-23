@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
 import Fastify from "fastify";
+import { test } from "vitest";
 import { closeOnSignals } from "../src/shutdown.js";
 
 test("termination signals close the server once and remove their handlers", {

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { createTurnBridge } from "../src/turn-bridge.js";
 
 const scope = { turnId: "turn", profileId: "default", sessionId: "session" };

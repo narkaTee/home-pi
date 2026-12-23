@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import {
 	type ConfigStore,
 	createPiServices,
@@ -76,7 +76,7 @@ test("server and profile services use the supplied store and its revision tokens
 		...createPiServices(store),
 		access: { allowRequest: () => true, authorize: () => true },
 	});
-	t.after(() => app.close());
+	t.onTestFinished(() => app.close());
 	const saved = await app.inject({
 		method: "PUT",
 		url: "/api/files/models.json",

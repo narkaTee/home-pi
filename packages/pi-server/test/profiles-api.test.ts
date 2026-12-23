@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
 import type { PiSession } from "@home-pi/pi-runtime";
+import { test } from "vitest";
 import {
 	createPiServices,
 	createServer,
@@ -103,7 +103,7 @@ test("profile API manages identities and native settings", async () => {
 
 test("profile deletion rejects active turns and notifies session observers", async (t) => {
 	const dir = await mkdtemp(join(tmpdir(), "profiles-delete-api-"));
-	t.after(() => rm(dir, { recursive: true, force: true }));
+	t.onTestFinished(() => rm(dir, { recursive: true, force: true }));
 	const store = new DirectoryConfigStore(dir);
 	await store.init();
 	const { id } = await store.createProfile("Kitchen");

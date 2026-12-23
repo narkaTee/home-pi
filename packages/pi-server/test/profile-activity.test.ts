@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { ProfileActivity, ProfileBusyError } from "../src/profile-activity.js";
 
 test("deletion and package changes wait for all session activity in a profile", () => {

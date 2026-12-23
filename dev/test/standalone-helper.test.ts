@@ -10,7 +10,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 
 async function writeJson(path: string, value: unknown) {
 	await writeFile(path, JSON.stringify(value));
@@ -22,7 +22,7 @@ async function readJson(path: string) {
 
 test("standalone helper re-syncs config without replacing runtime data", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "pi-helper-"));
-	t.after(() => rm(root, { recursive: true, force: true }));
+	t.onTestFinished(() => rm(root, { recursive: true, force: true }));
 	const bin = join(root, "bin");
 	const config = join(root, "config");
 	const data = join(root, "data");
@@ -132,7 +132,7 @@ async function mockStandalone(root: string) {
 
 test("a failed standalone build does not replace the running container", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "pi-helper-build-"));
-	t.after(() => rm(root, { recursive: true, force: true }));
+	t.onTestFinished(() => rm(root, { recursive: true, force: true }));
 	const { run, log } = await mockStandalone(root);
 	const result = run(["up"]);
 	assert.equal(result.status, 29, result.stderr);
@@ -141,7 +141,7 @@ test("a failed standalone build does not replace the running container", async (
 
 test("standalone reset requires confirmation and leaves configuration intact", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "pi-helper-reset-"));
-	t.after(() => rm(root, { recursive: true, force: true }));
+	t.onTestFinished(() => rm(root, { recursive: true, force: true }));
 	const { run, data, config, log } = await mockStandalone(root);
 	const declined = run(["reset"], "n\n");
 	assert.equal(declined.status, 0, declined.stderr);

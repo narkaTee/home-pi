@@ -1,31 +1,12 @@
-import { resolve } from "node:path";
-import staticFiles from "@fastify/static";
-import {
-	closeOnSignals,
-	createPiServices,
-	createServer,
-	DirectoryConfigStore,
-} from "@home-pi/pi-server";
+import { closeOnSignals } from "@home-pi/pi-server";
 import { publicDir } from "@home-pi/pi-web";
+import { createStandaloneServer } from "./server.js";
 
-const dataDir =
-	process.env.PI_SERVER_DATA_DIR || process.env.PI_AGENT_DIR || "/data";
-const store = new DirectoryConfigStore(dataDir);
-await store.init();
-const services = createPiServices(store, {
+const app = await createStandaloneServer({
+	dataDir:
+		process.env.PI_SERVER_DATA_DIR || process.env.PI_AGENT_DIR || "/data",
+	publicDir: process.env.PI_SERVER_PUBLIC_DIR || publicDir,
 	localPackageRoot: process.env.PI_PACKAGE_LOCAL_ROOT,
-});
-const app = await createServer({
-	store,
-	...services,
-	access: {
-		allowRequest: () => true,
-		authorize: () => true,
-		authorizeWebSocket: () => true,
-	},
-});
-await app.register(staticFiles, {
-	root: resolve(process.env.PI_SERVER_PUBLIC_DIR || publicDir),
 });
 closeOnSignals(app);
 await app.listen({

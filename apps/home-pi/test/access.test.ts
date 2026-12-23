@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
 import type { FastifyRequest } from "fastify";
+import { test } from "vitest";
 import { createAccess } from "../src/access.js";
 
 test("trusted Core socket clients cannot watch, delete, or change configuration", async () => {

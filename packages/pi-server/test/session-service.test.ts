@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
 import type { PiSession, Profile } from "@home-pi/pi-runtime";
+import { test, vi } from "vitest";
 import { DirectoryConfigStore } from "../src/config-store/directory.js";
 import type { ConfigStore } from "../src/config-store/index.js";
 import { ProfileActivity } from "../src/profile-activity.js";
@@ -106,7 +106,10 @@ test("session deletion blocks concurrent opens and repeated deletes", async () =
 
 test("idle eviction resets on open and waits until a running turn settles", async (t) => {
 	const idle = 10 * 60 * 1000;
-	t.mock.timers.enable({ apis: ["setTimeout"] });
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+	t.onTestFinished(() => {
+		vi.useRealTimers();
+	});
 	const root = await mkdtemp(join(tmpdir(), "session-idle-"));
 	const store = new DirectoryConfigStore(root);
 	await store.init();
@@ -145,18 +148,18 @@ test("idle eviction resets on open and waits until a running turn settles", asyn
 	service.subscribe((event) => events.push(event.type));
 	try {
 		await service.createSession("default");
-		t.mock.timers.tick(idle - 1);
+		vi.advanceTimersByTime(idle - 1);
 		await service.openSession("default", "idle-id");
-		t.mock.timers.tick(idle - 1);
+		vi.advanceTimersByTime(idle - 1);
 		assert.equal(disposed, 0);
 		await service.startTurn("default", "idle-id", "hello");
-		t.mock.timers.tick(idle * 2);
+		vi.advanceTimersByTime(idle * 2);
 		assert.equal(disposed, 0);
 		finish();
 		await new Promise((resolve) => setImmediate(resolve));
-		t.mock.timers.tick(idle - 1);
+		vi.advanceTimersByTime(idle - 1);
 		assert.equal(disposed, 0);
-		t.mock.timers.tick(1);
+		vi.advanceTimersByTime(1);
 		await shutdownStarted.promise;
 		assert.equal(disposed, 0);
 		const closed = service.close();

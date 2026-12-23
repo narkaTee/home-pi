@@ -5,11 +5,15 @@
 	"type": "module",
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
-		"start": "node dist/index.js"
+		"start": "node dist/index.js",
+		"test": "vitest run"
 	},
 	"dependencies": {
 		"@fastify/static": "^10.1.12",
 		"@home-pi/pi-server": "0.1.0",
 		"@home-pi/pi-web": "0.1.0"
+	},
+	"devDependencies": {
+		"vitest": "^5.1.2"
 	}
 }

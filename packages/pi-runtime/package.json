@@ -13,7 +13,8 @@
 		}
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json"
+		"build": "tsc -p tsconfig.json",
+		"test": "vitest run"
 	},
 	"dependencies": {
 		"@earendil-works/pi-coding-agent": "1.11.0"
@@ -21,5 +22,8 @@
 	"files": [
 		"dist",
 		"README.md"
-	]
+	],
+	"devDependencies": {
+		"vitest": "^5.1.2"
+	}
 }

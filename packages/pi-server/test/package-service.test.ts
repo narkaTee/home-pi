@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
 import { PackageRequestError } from "@home-pi/pi-runtime";
+import { test } from "vitest";
 import { DirectoryConfigStore } from "../src/config-store/directory.js";
 import { PackageService } from "../src/package-service.js";
 import { ProfileActivity, ProfileBusyError } from "../src/profile-activity.js";
 
 test("package changes exclude session activity and release the guard on failure", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "package-service-"));
-	t.after(() => rm(root, { force: true, recursive: true }));
+	t.onTestFinished(() => rm(root, { force: true, recursive: true }));
 	const fixture = join(root, "fixture");
 	await mkdir(fixture);
 	const store = new DirectoryConfigStore(join(root, "data"));

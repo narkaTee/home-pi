@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { DirectoryConfigStore } from "../src/config-store/directory.js";
 import {
 	InvalidProfileId,
@@ -11,7 +11,7 @@ import {
 
 test("directory store seeds only missing app profiles", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "config-store-seeds-"));
-	t.after(() => rm(root, { force: true, recursive: true }));
+	t.onTestFinished(() => rm(root, { force: true, recursive: true }));
 	const store = new DirectoryConfigStore(root, [
 		{ id: "conversation", name: "Conversation" },
 		{ id: "ai-task", name: "AI Task" },
@@ -41,7 +41,7 @@ test("directory store seeds only missing app profiles", async (t) => {
 
 test("directory store resolves private workspaces lazily", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "config-store-directory-"));
-	t.after(() => rm(root, { force: true, recursive: true }));
+	t.onTestFinished(() => rm(root, { force: true, recursive: true }));
 	const store = new DirectoryConfigStore(root);
 	await store.init();
 	await store.createProfile("Older profile", "old");
