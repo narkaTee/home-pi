@@ -11,7 +11,7 @@ import {
 	type TurnImage,
 } from "./session-client";
 
-interface ToolActivity {
+export interface ToolActivity {
 	id: string;
 	name: string;
 	args?: unknown;

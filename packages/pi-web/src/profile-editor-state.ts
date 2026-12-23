@@ -7,10 +7,10 @@ import {
 	message,
 	type Profile,
 } from "./api";
-import { useAppContext } from "./app-context";
+import type { AppContextValue } from "./app-context";
 
 type Settings = Record<string, unknown>;
-type PackageAction = "install" | "update" | "remove";
+export type PackageAction = "install" | "update" | "remove";
 export type ProfilePackage = {
 	source: string;
 	filtered: boolean;
@@ -21,8 +21,15 @@ const profilePath = (id: string) => `api/profiles/${encodeURIComponent(id)}`;
 const formatSettings = (settings: Settings) =>
 	`${JSON.stringify(settings, null, 2)}\n`;
 
-export function createProfileEditor() {
-	const { profiles, setProfiles, access, refreshProfiles } = useAppContext();
+export function createProfileEditor({
+	profiles,
+	setProfiles,
+	access,
+	refreshProfiles,
+}: Pick<
+	AppContextValue,
+	"profiles" | "setProfiles" | "access" | "refreshProfiles"
+>) {
 	const [id, setId] = createSignal<string | null>(null);
 	const [name, setName] = createSignal("");
 	// Keep the full JSON draft, including edits that do not parse yet.

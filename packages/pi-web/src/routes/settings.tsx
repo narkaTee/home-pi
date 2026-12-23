@@ -10,8 +10,9 @@ import SharedSettings, {
 import { createProfileEditor } from "../profile-editor-state";
 
 export default function Settings() {
-	const { profiles, access } = useAppContext();
-	const profile = createProfileEditor();
+	const context = useAppContext();
+	const { profiles, access } = context;
+	const profile = createProfileEditor(context);
 	const shared = createSharedSettings();
 	const dirty = () => profile.dirty() || shared.dirty();
 	const busy = () => profile.busy() || shared.busy();
@@ -66,7 +67,14 @@ export default function Settings() {
 						{(id) => (
 							<div class="profile-content">
 								<ProfileEditor id={id} state={profile} />
-								<ProfilePackages state={profile} />
+								<ProfilePackages
+									busy={profile.busy()}
+									packages={profile.packages()}
+									error={profile.packageError()}
+									status={profile.packageStatus()}
+									onChange={profile.changePackage}
+									onReload={profile.reloadPackages}
+								/>
 							</div>
 						)}
 					</Show>

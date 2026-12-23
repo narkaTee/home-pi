@@ -1,12 +1,15 @@
 import { createSignal, For, Show } from "solid-js";
-import type { createProfileEditor } from "../profile-editor-state";
+import type { PackageAction, ProfilePackage } from "../profile-editor-state";
 
 export default function ProfilePackages(props: {
-	state: ReturnType<typeof createProfileEditor>;
+	busy: boolean;
+	packages: ProfilePackage[];
+	error: boolean;
+	status: string;
+	onChange: (action: PackageAction, source: string) => Promise<boolean>;
+	onReload: () => void;
 }) {
-	const state = props.state;
 	const [source, setSource] = createSignal("");
-	const disabled = state.busy;
 	return (
 		<section class="profile-packages" aria-labelledby="profile-packages-title">
 			<h3 id="profile-packages-title">Packages</h3>
@@ -26,13 +29,13 @@ export default function ProfilePackages(props: {
 			<form
 				onSubmit={async (event) => {
 					event.preventDefault();
-					if (disabled() || !source().trim()) return;
+					if (props.busy || !source().trim()) return;
 					if (
 						window.confirm(
 							"Install this package and trust it to run on the server?",
 						)
 					) {
-						if (await state.changePackage("install", source())) setSource("");
+						if (await props.onChange("install", source())) setSource("");
 					}
 				}}
 			>
@@ -41,7 +44,7 @@ export default function ProfilePackages(props: {
 					id="package-source"
 					type="text"
 					placeholder="npm:@scope/package or git:github.com/owner/repo"
-					disabled={disabled()}
+					disabled={props.busy}
 					required
 					maxlength={2048}
 					value={source()}
@@ -51,20 +54,20 @@ export default function ProfilePackages(props: {
 					<button
 						type="button"
 						class="secondary"
-						disabled={state.busy()}
-						onClick={state.reloadPackages}
+						disabled={props.busy}
+						onClick={props.onReload}
 					>
 						Reload packages
 					</button>
-					<button type="submit" disabled={disabled() || !source().trim()}>
+					<button type="submit" disabled={props.busy || !source().trim()}>
 						Install package
 					</button>
 				</div>
 			</form>
 			<For
-				each={state.packages()}
+				each={props.packages}
 				fallback={
-					<Show when={!state.packageError()}>
+					<Show when={!props.error}>
 						<p>No packages configured in the profile or its workspace.</p>
 					</Show>
 				}
@@ -83,10 +86,10 @@ export default function ProfilePackages(props: {
 							<button
 								type="button"
 								class="secondary"
-								disabled={disabled()}
+								disabled={props.busy}
 								aria-label={`Update ${pkg.source} (${pkg.scope})`}
 								title="Pi updates matching packages in both scopes"
-								onClick={() => void state.changePackage("update", pkg.source)}
+								onClick={() => void props.onChange("update", pkg.source)}
 							>
 								Update
 							</button>
@@ -94,7 +97,7 @@ export default function ProfilePackages(props: {
 								<button
 									type="button"
 									class="secondary"
-									disabled={disabled()}
+									disabled={props.busy}
 									aria-label={`Remove ${pkg.source} (${pkg.scope})`}
 									onClick={() => {
 										if (
@@ -102,7 +105,7 @@ export default function ProfilePackages(props: {
 												`Remove ${pkg.source} from the workspace settings?`,
 											)
 										)
-											void state.changePackage("remove", pkg.source);
+											void props.onChange("remove", pkg.source);
 									}}
 								>
 									Remove
@@ -113,11 +116,11 @@ export default function ProfilePackages(props: {
 				)}
 			</For>
 			<p
-				class={["status", { error: state.packageError() }]}
+				class={["status", { error: props.error }]}
 				role="status"
 				aria-live="polite"
 			>
-				{state.packageStatus()}
+				{props.status}
 			</p>
 		</section>
 	);
