@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { unlink } from "node:fs/promises";
+import { rm, unlink } from "node:fs/promises";
 import {
 	createImageSession,
 	createSession,
@@ -14,6 +14,7 @@ import {
 } from "@home-pi/pi-runtime";
 import type { ConfigStore } from "./config-store/index.js";
 import type { ProfileActivity } from "./profile-activity.js";
+import { sessionFilesDir } from "./session-files.js";
 
 export type TurnImage = NonNullable<
 	NonNullable<Parameters<PiSession["prompt"]>[1]>["images"]
@@ -508,14 +509,14 @@ export class SessionService {
 			const entry = this.sessions.get(key);
 			if (entry?.busy || this.imageTasks.has(key))
 				throw new Error("SESSION_BUSY");
-			const path = await findSessionPath(
-				await this.store.resolveProfile(profileId),
-				sessionId,
-			);
+			const profile = await this.store.resolveProfile(profileId);
+			const files = sessionFilesDir(profile.profileDir, sessionId);
+			const path = await findSessionPath(profile, sessionId);
 			const closing = this.unloading.get(key);
 			if (closing) await closing.task;
 			if (!entry && !path) throw new Error("SESSION_LOST");
 			if (entry) await this.unload(key, entry);
+			await rm(files, { recursive: true, force: true });
 			if (path) await unlink(path);
 			this.emit({ type: "session_deleted", profileId, sessionId });
 		} finally {

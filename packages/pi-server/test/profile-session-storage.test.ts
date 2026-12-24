@@ -1,10 +1,43 @@
 import assert from "node:assert/strict";
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createSession, listSessions } from "@home-pi/pi-runtime";
+import {
+	createImageSession,
+	createSession,
+	listSessions,
+} from "@home-pi/pi-runtime";
 import { vi } from "vitest";
 import { createPiServices } from "../src/index.js";
 import { test } from "./fixtures.js";
+
+test("deleting a saved session removes only its own files", async ({
+	store,
+}) => {
+	const profile = await store.resolveProfile("default");
+	const first = await createImageSession(profile, "First", []);
+	const second = await createImageSession(profile, "Second", []);
+	const file = (id: string) =>
+		join(profile.profileDir, "files", id, "image.png");
+	for (const { sessionId } of [first, second]) {
+		await mkdir(join(profile.profileDir, "files", sessionId), {
+			recursive: true,
+		});
+		await writeFile(file(sessionId), sessionId);
+	}
+	const { sessions } = createPiServices(store);
+	await sessions.deleteSession("default", first.sessionId);
+	assert.deepEqual(await readdir(join(profile.profileDir, "files")), [
+		second.sessionId,
+	]);
+	assert.equal(
+		await readFile(file(second.sessionId), "utf8"),
+		second.sessionId,
+	);
+	assert.deepEqual(
+		(await sessions.listSessions("default")).map(({ sessionId }) => sessionId),
+		[second.sessionId],
+	);
+});
 
 test("Pi session history survives idle eviction and reopens by Pi ID", async ({
 	tempDir: root,

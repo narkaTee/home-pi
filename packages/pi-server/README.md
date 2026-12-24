@@ -52,6 +52,7 @@ pi-data/
       workspace/              # Pi's working directory
         .pi/settings.json     # Optional workspace settings and packages
       sessions/               # Pi's saved session history
+      files/<sessionId>/      # Optional files owned by a session
 ```
 
 Put Pi credentials in `shared/auth.json` or configure the provider's environment variable. Use `shared/settings.json` for `defaultProvider` and `defaultModel` fallback values. See [pi-runtime configuration](../pi-runtime/README.md#configure-the-profiles) for examples. The server starts new profiles with `"defaultTools": []`. Pi trusts the workspace and can load its resources and extensions. A private workspace is not a sandbox. File changes apply to new sessions.
