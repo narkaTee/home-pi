@@ -1,0 +1,11 @@
+{
+	"name": "home-pi-roam-runtime",
+	"version": "0.1.0",
+	"private": true,
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"dependencies": {
+		"@earendil-works/pi-roam": "1.11.0"
+	}
+}

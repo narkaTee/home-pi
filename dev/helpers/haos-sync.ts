@@ -30,12 +30,12 @@ export function fingerprint(root: string, exclude?: (name: string) => boolean) {
 	return hash.digest("hex");
 }
 
-export function installedApp(response: string) {
+export function installedApp(response: string, slug = "local_home_pi") {
 	const { result, data } = JSON.parse(response);
 	const apps = data?.apps ?? data?.addons;
 	if (result !== "ok" || !Array.isArray(apps))
 		throw new Error("Cannot determine installed HAOS apps");
-	const app = apps.find((entry) => entry.slug === "local_home_pi");
+	const app = apps.find((entry) => entry.slug === slug);
 	if (!app) return "missing";
 	if (
 		typeof app.version !== "string" ||
@@ -59,7 +59,7 @@ if (import.meta.main) {
 			console.log(fingerprint(root, (name) => name === "__pycache__"));
 			break;
 		case "installed-app":
-			console.log(installedApp(readFileSync(0, "utf8")));
+			console.log(installedApp(readFileSync(0, "utf8"), root));
 			break;
 		default:
 			throw new Error("Expected app, integration, or installed-app");

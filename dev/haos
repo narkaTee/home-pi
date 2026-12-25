@@ -12,6 +12,7 @@ chmod 700 "$DIR"
 
 PORT=${HAOS_WEB_PORT:-18123}
 SSH_PORT=${HAOS_SSH_PORT:-22222}
+ROAM_PORT=18799
 CPUS=${HAOS_CPUS:-2}
 MEMORY=${HAOS_MEMORY:-4096}
 FIRMWARE=${HAOS_FIRMWARE:-/usr/share/ovmf/OVMF.fd}
@@ -83,7 +84,7 @@ init_image() {
 }
 
 start_vm() {
-  local mode=$1 disk
+  local mode=$1 disk netdev
   local -a extra=()
   require_stopped
   need qemu-system-x86_64
@@ -99,9 +100,13 @@ start_vm() {
   fi
 
   [[ -f "$disk" ]] || { echo "Missing disk: $disk" >&2; exit 1; }
+  netdev="user,id=net0,hostfwd=tcp:127.0.0.1:$PORT-:80,hostfwd=tcp:127.0.0.1:$SSH_PORT-:22222"
+  if [[ $mode == working ]]; then
+    netdev+=",hostfwd=tcp:127.0.0.1:$ROAM_PORT-:$ROAM_PORT"
+  fi
   qemu-system-x86_64 -machine pc,accel=kvm -cpu host -smp "$CPUS" -m "$MEMORY" \
     -bios "$FIRMWARE" -drive "file=$disk,if=virtio,format=qcow2" "${extra[@]}" \
-    -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:$PORT-:80,hostfwd=tcp:127.0.0.1:$SSH_PORT-:22222" \
+    -netdev "$netdev" \
     -device virtio-net-pci,netdev=net0 -display none -serial "file:$DIR/serial.log" \
     -daemonize -pidfile "$DIR/qemu.pid"
 
@@ -246,7 +251,7 @@ write_sync_record() {
 
 installed_app() {
   vm_ssh 'ha apps list --raw-json' |
-    node "$ROOT/dev/helpers/haos-sync.ts" installed-app
+    node "$ROOT/dev/helpers/haos-sync.ts" installed-app "${1:-local_home_pi}"
 }
 
 refresh_store() {
@@ -268,17 +273,21 @@ refresh_store() {
 }
 
 stage_app() {
-  local build_context=$1
-  # The validated remote path is intentionally expanded on the client.
+  local build_context=$1 app_dir=${2:-home_pi}
+  local -a excludes=()
+  if [[ $app_dir == home_pi_roam ]]; then
+    excludes=(--exclude=node_modules --exclude=dist --exclude=data)
+  fi
+  # The validated remote path and caller's app directory are expanded on the client.
   # shellcheck disable=SC2029
-  tar -C "$build_context" -cf - . |
+  tar "${excludes[@]}" -C "$build_context" -cf - . |
     vm_ssh "set -eu
       mkdir -p '$REMOTE_DIR'
-      stage=\$(mktemp -d '$REMOTE_DIR/.home_pi.XXXXXX')
+      stage=\$(mktemp -d '$REMOTE_DIR/.$app_dir.XXXXXX')
       trap 'rm -rf \"\$stage\"' EXIT
       tar -xf - -C \"\$stage\"
-      rm -rf '$REMOTE_DIR/home_pi'
-      mv \"\$stage\" '$REMOTE_DIR/home_pi'
+      rm -rf '$REMOTE_DIR/$app_dir'
+      mv \"\$stage\" '$REMOTE_DIR/$app_dir'
       trap - EXIT"
 }
 
@@ -373,6 +382,49 @@ sync() {
   sync_integration
 }
 
+change_roam_app() {
+  local command=$1 output i
+  for ((i=0; i<15; i++)); do
+    if output=$(vm_ssh "$command" 2>&1); then
+      printf '%s\n' "$output"
+      return 0
+    fi
+    if [[ $output != *'Supervisor is not ready to perform this operation'* ]]; then break; fi
+    sleep 2
+  done
+  printf '%s\n' "$output" >&2
+  return 1
+}
+
+sync_roam() {
+  [[ $REMOTE_DIR =~ ^/[a-zA-Z0-9_./-]+$ && $REMOTE_DIR != *..* ]] || { echo 'Invalid HAOS_LOCAL_APPS_DIR' >&2; return 1; }
+  vm_running || { echo 'Start the VM first.' >&2; return 1; }
+  local pid cmdline
+  pid=$(<"$DIR/qemu.pid")
+  cmdline=$(tr '\0' ' ' < "/proc/$pid/cmdline")
+  if [[ $cmdline != *",hostfwd=tcp:127.0.0.1:$ROAM_PORT-:$ROAM_PORT "* ]]; then
+    echo 'Restart the VM before running sync-roam to pick up the Roam port forward.' >&2
+    return 1
+  fi
+  wait_for 'Home Assistant API' token_ready
+
+  stage_app "$ROOT/apps/home-pi-roam" home_pi_roam
+  refresh_store
+  case $(installed_app local_home_pi_roam) in
+    missing) change_roam_app 'ha apps install local_home_pi_roam --no-progress' ;;
+    *' update') change_roam_app 'ha apps update local_home_pi_roam --no-progress' ;;
+    *) change_roam_app 'ha apps rebuild --force local_home_pi_roam --no-progress' ;;
+  esac
+
+  node "$HELPERS/roam.mjs" "http://127.0.0.1:$PORT" "$DIR/api-token" "$ROAM_PORT"
+  case $(installed_app local_home_pi_roam) in
+    started*) vm_ssh 'ha apps restart local_home_pi_roam' ;;
+    *) vm_ssh 'ha apps start local_home_pi_roam' ;;
+  esac
+  wait_for 'Pi Roam HTTP' curl -fsS --max-time 3 -o /dev/null "http://127.0.0.1:$ROAM_PORT/"
+  echo "Roam: http://127.0.0.1:$ROAM_PORT/ (open the one-time owner link from the Home Pi Roam app log to sign in)."
+}
+
 case ${1:-} in
   setup) setup "${2:-}" ;;
   start) start_vm working ;;
@@ -380,7 +432,8 @@ case ${1:-} in
   status) if vm_running; then echo "Running (PID $(<"$DIR/qemu.pid"))"; else echo 'Stopped'; fi ;;
   reset) reset_vm ;;
   sync) sync ;;
+  sync-roam) sync_roam ;;
   logs) vm_ssh 'ha apps logs -f local_home_pi' ;;
   ssh) shift; exec ssh "${SSH_OPTS[@]}" root@127.0.0.1 "$@" ;;
-  *) echo 'Usage: dev/haos {setup VERSION|start|stop|status|reset|sync|logs|ssh [command...]}' >&2; exit 1 ;;
+  *) echo 'Usage: dev/haos {setup VERSION|start|stop|status|reset|sync|sync-roam|logs|ssh [command...]}' >&2; exit 1 ;;
 esac

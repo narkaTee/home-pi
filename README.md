@@ -2,6 +2,8 @@
 
 We have pi at home!
 
+[home-pi-roam](apps/home-pi-roam/) is a separate experimental Home Assistant app for testing Pi Roam and bundled plugins. It does not yet provide conversation or AI Task entities. The configuration below applies to the original home-pi app.
+
 ## Configuration
 
 home-pi aims for maximum Pi compatibility. Each profile is a native Pi agent directory with its own workspace. Home Pi adds profile identity and shared provider configuration. Pi handles settings, packages, and extension discovery as usual.

@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "home-pi.ha",
+	"version": "0.1.0",
+	"title": "Home Pi",
+	"description": "Bundled Home Assistant plugin for Home Pi Roam."
+}

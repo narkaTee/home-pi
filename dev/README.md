@@ -58,6 +58,7 @@ Requires QEMU/KVM, OVMF, curl, xz, mtools, OpenSSH, tar, Node.js and grep.
 ```sh
 dev/haos setup 18.4  # Prepare and start the VM
 dev/haos sync        # Sync the app, integration, and Pi config
+dev/haos sync-roam   # Deploy the separate home-pi-roam app for local HTTP
 dev/haos logs
 dev/haos ssh
 dev/haos stop
@@ -79,3 +80,9 @@ Rerunning `setup` on an already prepared VM starts the working VM if needed and 
 Each `sync` still copies config into the app's `/data/agent/`. For an installed app, config is copied before rebuilding so the new instance starts with the latest files.
 
 Defaults are 2 CPUs and 4096 MiB RAM. Overrides: `HAOS_CPUS`, `HAOS_MEMORY`, `HAOS_WEB_PORT`, `HAOS_SSH_PORT`, `HAOS_FIRMWARE`, `HAOS_DIR`, `HAOS_LOCAL_APPS_DIR` and `HAOS_APP_DATA_DIR`. Use the same values for each command.
+
+### Pi Roam in the HAOS development VM
+
+Restart an already running VM once to pick up the Roam port forward, then run `dev/haos sync-roam`. It installs or rebuilds only `home-pi-roam`, sets its dev port and publishes the app port inside the guest. It leaves the original app and integration alone.
+
+Open the one-time owner link in the Home Pi Roam app's **Log** tab. After sign-in, use **Open Web UI** or visit `http://127.0.0.1:18799/` directly. QEMU forwards port `18799` on your machine's loopback interface to the same port in the guest. No Ingress, TLS proxy, or SSH tunnel is needed. Do not publish the app on LAN-facing HAOS installations.

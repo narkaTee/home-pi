@@ -3,7 +3,31 @@ import { spawnSync } from "node:child_process";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { test } from "../../test-support/fixtures.js";
-import { fingerprint } from "../helpers/haos-sync.ts";
+import { fingerprint, installedApp } from "../helpers/haos-sync.ts";
+
+test("HAOS deployment selects the requested app when both are installed", () => {
+	const response = JSON.stringify({
+		result: "ok",
+		data: {
+			apps: [
+				{
+					slug: "local_home_pi",
+					state: "started",
+					version: "1",
+					version_latest: "1",
+				},
+				{
+					slug: "local_home_pi_roam",
+					state: "stopped",
+					version: "1",
+					version_latest: "2",
+				},
+			],
+		},
+	});
+	assert.equal(installedApp(response), "started current");
+	assert.equal(installedApp(response, "local_home_pi_roam"), "stopped update");
+});
 
 test("HAOS fingerprints track file contents and paths but ignore Python caches", async ({
 	tempDir,
