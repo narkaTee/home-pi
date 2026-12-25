@@ -11,6 +11,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import {
 	profiles as fixtureProfiles,
 	mockAppApi,
+	reply,
 } from "../../../test-utils/app-api";
 import { createProfileEditor } from "../profile-editor-state";
 import ProfileEditor from "./ProfileEditor";
@@ -20,11 +21,13 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-function setup() {
-	const fetch = mockAppApi();
+function setup(options?: Parameters<typeof mockAppApi>[0]) {
+	const fetch = mockAppApi(options);
 	let state!: ReturnType<typeof createProfileEditor>;
 	render(() => {
-		const [profiles, setProfiles] = createSignal(fixtureProfiles);
+		const [profiles, setProfiles] = createSignal(
+			options?.profiles ?? fixtureProfiles,
+		);
 		state = createProfileEditor({
 			profiles,
 			setProfiles,
@@ -65,6 +68,48 @@ test("saves the complete profile settings without dropping unknown fields", asyn
 		unknown: "keep",
 		retry: { enabled: false },
 	});
+});
+
+test("sets and disables the image tool using profile metadata", async () => {
+	const { fetch, state } = setup({
+		profiles: [
+			{ id: "default", name: "Default", imageGenerationProfileId: "deleted" },
+			...fixtureProfiles.slice(1),
+		],
+		respond(path, init) {
+			if (path !== "api/profiles/default" || init?.method !== "PUT") return;
+			const { name, imageGenerationProfileId } = JSON.parse(String(init.body));
+			return reply({
+				id: "default",
+				name,
+				...(imageGenerationProfileId && { imageGenerationProfileId }),
+			});
+		},
+	});
+	const select = await screen.findByLabelText("Image generation profile");
+	expect(select).toHaveValue("deleted");
+	expect(
+		within(select).getByRole("option", { name: "deleted (unavailable)" }),
+	).toBeInTheDocument();
+	for (const value of ["test", ""]) {
+		fireEvent.change(select, { target: { value } });
+		flush();
+		await state.save();
+		expect(select).toHaveValue(value);
+	}
+	const writes = fetch.mock.calls.filter(([, init]) => init?.method === "PUT");
+	expect(
+		writes.map(([path, init]) => [path, JSON.parse(String(init?.body))]),
+	).toEqual([
+		[
+			"api/profiles/default",
+			{ name: "Default", imageGenerationProfileId: "test" },
+		],
+		[
+			"api/profiles/default",
+			{ name: "Default", imageGenerationProfileId: null },
+		],
+	]);
 });
 
 test("form and JSON edit the same draft without dropping other settings", async () => {

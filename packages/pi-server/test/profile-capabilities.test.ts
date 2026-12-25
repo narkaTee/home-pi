@@ -86,6 +86,47 @@ test("discovers catalog capabilities for the effective profile model", async ({
 	assert.deepEqual(await capabilities(), { status: "unavailable" });
 });
 
+test("validates image profile links and preserves a missing target on rename", async ({
+	store,
+	capabilityApp: { app },
+}) => {
+	const image = await store.createProfile("Images");
+	const chat = await store.createProfile("Another chat");
+	await writeFile(
+		join(store.profileDir(image.id), "settings.json"),
+		JSON.stringify({ defaultModel: "image-model" }),
+	);
+	const update = (payload: object) =>
+		app.inject({ method: "PUT", url: "/api/profiles/default", payload });
+	for (const target of ["default", chat.id, "missing"]) {
+		assert.equal(
+			(await update({ name: "Default", imageGenerationProfileId: target }))
+				.statusCode,
+			400,
+		);
+	}
+	const linked = await update({
+		name: "Default",
+		imageGenerationProfileId: image.id,
+	});
+	assert.equal(linked.statusCode, 200);
+	assert.equal(linked.json().imageGenerationProfileId, image.id);
+	await store.deleteProfile(image.id);
+	assert.deepEqual((await update({ name: "Renamed" })).json(), {
+		id: "default",
+		name: "Renamed",
+		imageGenerationProfileId: image.id,
+	});
+	assert.deepEqual(
+		(await update({ name: "Renamed", imageGenerationProfileId: null })).json(),
+		{ id: "default", name: "Renamed" },
+	);
+	assert.deepEqual(
+		(await app.inject("/api/profiles/default/settings")).json(),
+		{ defaultTools: [] },
+	);
+});
+
 test("prevents fallback to a chat model for a non-chat configuration", async ({
 	store,
 	capabilityApp: { services, settings },

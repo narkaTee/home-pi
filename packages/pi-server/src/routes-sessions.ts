@@ -21,6 +21,7 @@ export type SessionSocketService = Pick<
 	| "sessionSnapshot"
 	| "createSession"
 	| "generateImage"
+	| "getSessionImage"
 	| "deleteSession"
 	| "startTurn"
 	| "abortSession"
@@ -94,6 +95,40 @@ export async function registerSessionRoutes(
 ) {
 	// Allow for base64 expansion and the rest of the turn command.
 	await app.register(websocket, { options: { maxPayload: 16 * 1024 * 1024 } });
+	app.get<{
+		Params: { profileId: string; sessionId: string; imageId: string };
+	}>(
+		"/api/profiles/:profileId/sessions/:sessionId/images/:imageId",
+		async (req, reply) => {
+			const { profileId, sessionId, imageId } = req.params;
+			if (!identifiers.test(profileId) || !identifiers.test(sessionId))
+				return reply.code(404).send({ error: "Image not found" });
+			if (
+				!(await access.authorize(req, "session:observe", {
+					profileId,
+					sessionId,
+				}))
+			)
+				return reply.code(403).send({ error: "Forbidden" });
+			try {
+				const image = await service.getSessionImage(
+					profileId,
+					sessionId,
+					imageId,
+				);
+				if (image) return reply.type(image.mimeType).send(image.bytes);
+			} catch (error) {
+				if (
+					!(
+						error instanceof InvalidProfileId ||
+						error instanceof ProfileNotFound
+					)
+				)
+					throw error;
+			}
+			return reply.code(404).send({ error: "Image not found" });
+		},
+	);
 	app.get(
 		"/api/sessions/ws",
 		{

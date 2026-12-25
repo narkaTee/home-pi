@@ -70,7 +70,7 @@ Content-Type: application/json
 {"name":"Kitchen"}
 ```
 
-Use `/api/profiles/:id` to read, rename (`PUT`), or delete it (`DELETE`). The `default` profile cannot be deleted.
+Use `/api/profiles/:id` to read, rename (`PUT`), or delete it (`DELETE`). The `default` profile cannot be deleted. Include `imageGenerationProfileId` in a `PUT` to enable the chat image tool with a separate image profile. Omit the field to leave it unchanged, or pass `null` to disable the tool. A missing target is not replaced automatically.
 
 Settings writes replace the whole JSON document. Read the current settings first:
 
@@ -132,5 +132,7 @@ An accepted `turn` response does not mean the model has finished. Read `session_
 A `turn` can include `images`, an array of `{ mimeType, data }` objects. `data` is standard base64 without a data URL prefix. Supported MIME types are `image/jpeg`, `image/png`, `image/gif`, and `image/webp`. Limits apply to the image count, combined decoded image size, and inbound WebSocket message size. If the active model does not accept images, the turn is rejected with `IMAGE_INPUT_UNSUPPORTED`. A turn cannot combine `images` and `assist`.
 
 Use `generate_image` with a `profileId`, `text`, and optional `images` in the same format as a turn. Do not send a `sessionId` or `assist`. The command requires session creation and control access. It returns `{ sessionId, model, image }`, where `image` contains base64 `data` and `mimeType`. The selected profile must explicitly configure an image model. The command records a fresh session with `kind: "image-generation"` in its snapshot. These sessions can be opened or deleted, but chat turns are rejected.
+
+An opted-in chat profile exposes the `home_pi_generate_image` tool. A refinement can reference one image from the same chat by its ID or `latest`. The chat tool returns only the generated image ID and model name. The pixels are saved under the owning chat session's `files/<sessionId>/` directory and can be retrieved with `GET /api/profiles/:profileId/sessions/:sessionId/images/:imageId` using session observation access. Deleting the chat deletes its images.
 
 An authenticated Assist bridge socket can attach to a session and include `assist: { prompt, tools }` with `turn`. Each tool has a `name`, `description` and object `parameters` JSON schema. The caller supplies the final tool name, including any prefix, and it must be at most 64 characters. The tools apply to that turn only. `tool_call` frames go only to the bridge socket and carry `turnId` (the `turn` request ID), `callId`, `profileId`, `sessionId`, `name` and `arguments`. Reply on the same socket with a `tool_result` request containing those IDs and `result: { data, error }`. Late and duplicate replies are rejected. Invalid tool offers fail the whole turn with `INVALID_INPUT` and a human-readable `detail`. Only one Assist tool offer is allowed per socket.

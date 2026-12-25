@@ -35,6 +35,10 @@ export function createProfileEditor({
 	// Keep the full JSON draft, including edits that do not parse yet.
 	const [text, setText] = createSignal("");
 	const [savedName, setSavedName] = createSignal("");
+	const [imageProfile, setImageProfile] = createSignal("");
+	const [savedImageProfile, setSavedImageProfile] = createSignal("");
+	const imageProfiles = () =>
+		profiles().filter((profile) => profile.id !== id());
 	const [savedText, setSavedText] = createSignal("");
 	const [revision, setRevision] = createSignal<string | null>(null);
 	const [packages, setPackages] = createSignal<ProfilePackage[]>([]);
@@ -44,7 +48,11 @@ export function createProfileEditor({
 	const [error, setError] = createSignal(false);
 	const [busy, setBusy] = createSignal(false);
 	const dirty = createMemo(
-		() => id() !== null && (name() !== savedName() || text() !== savedText()),
+		() =>
+			id() !== null &&
+			(name() !== savedName() ||
+				text() !== savedText() ||
+				imageProfile() !== savedImageProfile()),
 	);
 	const parsed = createMemo(() => {
 		try {
@@ -99,6 +107,8 @@ export function createProfileEditor({
 			await loadPackages(nextId);
 			setName(profile.name);
 			setSavedName(profile.name);
+			setImageProfile(profile.imageGenerationProfileId ?? "");
+			setSavedImageProfile(profile.imageGenerationProfileId ?? "");
 			setSnapshot(result.value, result.revision);
 			setId(nextId);
 			setStatus("");
@@ -161,13 +171,21 @@ export function createProfileEditor({
 				setSavedText(currentText);
 				await loadPackages(currentId);
 			}
-			if (currentName !== savedName()) {
+			const targetChanged = imageProfile() !== savedImageProfile();
+			if (currentName !== savedName() || targetChanged) {
 				const updated = await api<Profile>(
 					profilePath(currentId),
-					jsonOptions("PUT", { name: currentName }),
+					jsonOptions("PUT", {
+						name: currentName,
+						...(targetChanged && {
+							imageGenerationProfileId: imageProfile() || null,
+						}),
+					}),
 				);
 				setSavedName(updated.name);
 				setName(updated.name);
+				setImageProfile(updated.imageGenerationProfileId ?? "");
+				setSavedImageProfile(updated.imageGenerationProfileId ?? "");
 				setProfiles((list) =>
 					list.map((item) => (item.id === currentId ? updated : item)),
 				);
@@ -256,6 +274,9 @@ export function createProfileEditor({
 		id,
 		name,
 		setName,
+		imageProfile,
+		setImageProfile,
+		imageProfiles,
 		text,
 		setText,
 		parsed,

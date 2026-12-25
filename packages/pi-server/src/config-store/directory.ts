@@ -129,6 +129,13 @@ export class DirectoryConfigStore implements ConfigStore {
 			!profile.name.trim()
 		)
 			throw new Error("Invalid profile metadata");
+		const { imageGenerationProfileId } = profile;
+		if (imageGenerationProfileId !== undefined) {
+			if (typeof imageGenerationProfileId !== "string")
+				throw new Error("Invalid image generation profile ID");
+			this.profileDir(imageGenerationProfileId);
+			return { id, name: profile.name, imageGenerationProfileId };
+		}
 		return { id, name: profile.name };
 	}
 	async listProfiles(): Promise<ProfileMetadata[]> {
@@ -147,11 +154,23 @@ export class DirectoryConfigStore implements ConfigStore {
 			(a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity),
 		);
 	}
-	async updateProfile(id: string, name: string): Promise<ProfileMetadata> {
-		await this.getProfile(id);
+	async updateProfile(
+		id: string,
+		name: string,
+		imageGenerationProfileId?: string | null,
+	): Promise<ProfileMetadata> {
+		const current = await this.getProfile(id);
 		if (typeof name !== "string" || !name.trim())
 			throw new Error("Profile name required");
-		const profile = { id, name: name.trim() };
+		const profile: ProfileMetadata = { id, name: name.trim() };
+		const target =
+			imageGenerationProfileId === undefined
+				? current.imageGenerationProfileId
+				: imageGenerationProfileId;
+		if (target !== undefined && target !== null) {
+			this.profileDir(target);
+			profile.imageGenerationProfileId = target;
+		}
 		await this.writeJson(join(this.profileDir(id), "profile.json"), profile);
 		return profile;
 	}

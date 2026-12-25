@@ -11,6 +11,7 @@ export interface Message {
 	content?: string | Block[];
 	toolCallId?: string;
 	toolName?: string;
+	details?: { imageId?: string };
 	isError?: boolean;
 	errorMessage?: string;
 }

@@ -14,6 +14,7 @@ test("loaded sessions are scoped to a profile even when Pi IDs match", async () 
 	const loaded: string[] = [];
 	const service = new SessionService(
 		{
+			getProfile: async (id) => ({ id, name: id }),
 			resolveProfile: async (id): Promise<Profile> => ({
 				profileDir: `/profiles/${id}`,
 				cwd: `/profiles/${id}/workspace`,
@@ -182,7 +183,7 @@ test("server close aborts turns and drains runtimes already starting", {
 	const events: string[] = [];
 	const service = new SessionService(
 		{
-			directory: async (id) => id,
+			getProfile: async (id) => ({ id, name: id }),
 			resolveProfile: async (id) => ({
 				profileDir: id,
 				cwd: id,

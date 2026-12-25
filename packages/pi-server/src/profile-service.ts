@@ -1,11 +1,13 @@
 import { getProfileCapabilities } from "@home-pi/pi-runtime";
-import type { ConfigStore } from "./config-store/index.js";
+import { type ConfigStore, ProfileNotFound } from "./config-store/index.js";
 import type { ProfileActivity } from "./profile-activity.js";
 
 interface ProfileSessions {
 	closeProfileSessions(id: string): void | Promise<void>;
 	publishProfileDeleted(id: string): void;
 }
+
+export class InvalidImageGenerationProfile extends Error {}
 
 export class ProfileService {
 	constructor(
@@ -33,8 +35,34 @@ export class ProfileService {
 		return this.store.createProfile(name);
 	}
 
-	updateProfile(id: string, name: string) {
-		return this.store.updateProfile(id, name);
+	async updateProfile(
+		id: string,
+		name: string,
+		imageGenerationProfileId?: string | null,
+	) {
+		if (imageGenerationProfileId != null) {
+			const current = await this.store.getProfile(id);
+			if (imageGenerationProfileId === id)
+				throw new InvalidImageGenerationProfile(
+					"Select a different profile for image generation.",
+				);
+			if (current.imageGenerationProfileId !== imageGenerationProfileId) {
+				const capabilities = await this.getCapabilities(
+					imageGenerationProfileId,
+				).catch((error: unknown) => {
+					if (error instanceof ProfileNotFound) return undefined;
+					throw error;
+				});
+				if (
+					capabilities?.status !== "ready" ||
+					!capabilities.capabilities.generateImage
+				)
+					throw new InvalidImageGenerationProfile(
+						"The selected profile cannot generate images.",
+					);
+			}
+		}
+		return this.store.updateProfile(id, name, imageGenerationProfileId);
 	}
 
 	readProfileSettings(id: string) {

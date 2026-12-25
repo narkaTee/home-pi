@@ -32,6 +32,31 @@ test("renders text and supported attachments, but hides system messages", () => 
 	expect(screen.getByText("Image preview unavailable.")).toBeInTheDocument();
 });
 
+test("shows a generated image from its saved reference", () => {
+	render(() => (
+		<Transcript
+			messages={[
+				{
+					role: "toolResult",
+					toolName: "home_pi_generate_image",
+					details: { imageId: "saved-id" },
+					content: [{ type: "text", text: '{"imageId":"saved-id"}' }],
+				},
+			]}
+			tools={{}}
+			imageUrl={(id) => `/images/${id}`}
+		/>
+	));
+	expect(screen.getByRole("img", { name: "Generated result" })).toHaveAttribute(
+		"src",
+		"/images/saved-id",
+	);
+	expect(
+		screen.getByRole("link", { name: "Open generated image" }),
+	).toHaveAttribute("href", "/images/saved-id");
+	expect(screen.queryByText('{"imageId":"saved-id"}')).not.toBeInTheDocument();
+});
+
 test("replaces a partial response with its final message", () => {
 	const [messages, setMessages] = createSignal<Message[]>([]);
 	const [partial, setPartial] = createSignal<Message | undefined>({

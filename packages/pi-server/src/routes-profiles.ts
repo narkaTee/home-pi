@@ -6,7 +6,10 @@ import {
 	SettingsConflict,
 } from "./config-store/index.js";
 import { ProfileBusyError } from "./profile-activity.js";
-import type { ProfileService } from "./profile-service.js";
+import {
+	InvalidImageGenerationProfile,
+	type ProfileService,
+} from "./profile-service.js";
 
 export type ProfileRoutesService = Pick<
 	ProfileService,
@@ -118,22 +121,37 @@ export function registerProfileRoutes(
 			return reply.code(201).send(await profiles.createProfile(req.body.name));
 		},
 	);
-	app.put<{ Params: { id: string }; Body: { name?: unknown } }>(
-		"/api/profiles/:id",
-		async (req, reply) => {
-			if (!(await authorized(req, "configuration:write")))
-				return reply.code(403).send({ error: "Forbidden" });
-			if (typeof req.body?.name !== "string" || !req.body.name.trim())
-				return reply.code(400).send({ error: "Profile name required" });
-			try {
-				return await profiles.updateProfile(req.params.id, req.body.name);
-			} catch (error) {
-				if (error instanceof InvalidProfileId)
-					return reply.code(400).send({ error: error.message });
-				return reply.code(404).send({ error: "Profile not found" });
-			}
-		},
-	);
+	app.put<{
+		Params: { id: string };
+		Body: { name?: unknown; imageGenerationProfileId?: unknown };
+	}>("/api/profiles/:id", async (req, reply) => {
+		if (!(await authorized(req, "configuration:write")))
+			return reply.code(403).send({ error: "Forbidden" });
+		if (typeof req.body?.name !== "string" || !req.body.name.trim())
+			return reply.code(400).send({ error: "Profile name required" });
+		const { imageGenerationProfileId } = req.body;
+		if (
+			imageGenerationProfileId != null &&
+			typeof imageGenerationProfileId !== "string"
+		)
+			return reply
+				.code(400)
+				.send({ error: "Invalid image generation profile ID" });
+		try {
+			return await profiles.updateProfile(
+				req.params.id,
+				req.body.name,
+				imageGenerationProfileId,
+			);
+		} catch (error) {
+			if (
+				error instanceof InvalidProfileId ||
+				error instanceof InvalidImageGenerationProfile
+			)
+				return reply.code(400).send({ error: error.message });
+			return reply.code(404).send({ error: "Profile not found" });
+		}
+	});
 	app.delete<{ Params: { id: string } }>(
 		"/api/profiles/:id",
 		async (req, reply) => {

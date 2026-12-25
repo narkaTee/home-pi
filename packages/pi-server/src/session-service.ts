@@ -12,9 +12,14 @@ import {
 	readImageSession,
 	type TurnTools,
 } from "@home-pi/pi-runtime";
+import { withChatImageTool } from "./chat-image-tool.js";
 import type { ConfigStore } from "./config-store/index.js";
 import type { ProfileActivity } from "./profile-activity.js";
-import { sessionFilesDir } from "./session-files.js";
+import {
+	readSessionImage,
+	saveSessionImage,
+	sessionFilesDir,
+} from "./session-files.js";
 
 export type TurnImage = NonNullable<
 	NonNullable<Parameters<PiSession["prompt"]>[1]>["images"]
@@ -78,7 +83,7 @@ export class SessionService {
 	private shutdown?: Promise<void>;
 
 	constructor(
-		private readonly store: Pick<ConfigStore, "resolveProfile">,
+		private readonly store: Pick<ConfigStore, "resolveProfile" | "getProfile">,
 		private readonly activity: ProfileActivity,
 		private readonly sessionFactory: typeof createSession = createSession,
 		private readonly imageGenerator: typeof generateProfileImage = generateProfileImage,
@@ -413,6 +418,65 @@ export class SessionService {
 		};
 	}
 
+	async getSessionImage(profileId: string, sessionId: string, imageId: string) {
+		if (
+			this.deletingSessions.has(`${profileId}:${sessionId}`) ||
+			imageId === "latest"
+		)
+			return;
+		const profile = await this.store.resolveProfile(profileId, {
+			ensureWorkspace: false,
+		});
+		return readSessionImage(
+			sessionFilesDir(profile.profileDir, sessionId),
+			imageId,
+		);
+	}
+
+	private async generateChatImage(
+		profileId: string,
+		sessionId: string,
+		targetId: string,
+		prompt: string,
+		reference?: string,
+		turnSignal?: AbortSignal,
+	) {
+		if (targetId === profileId) throw new Error("IMAGE_MODEL_UNAVAILABLE");
+		const release = this.activity.beginSession(targetId);
+		try {
+			const target = await this.store.resolveProfile(targetId, {
+				ensureWorkspace: false,
+			});
+			const source = await this.store.resolveProfile(profileId, {
+				ensureWorkspace: false,
+			});
+			const dir = sessionFilesDir(source.profileDir, sessionId);
+			const images: TurnImage[] = [];
+			if (reference !== undefined) {
+				const image = await readSessionImage(dir, reference);
+				if (!image) throw new Error("IMAGE_REFERENCE_NOT_FOUND");
+				images.push({
+					type: "image",
+					mimeType: image.mimeType,
+					data: image.bytes.toString("base64"),
+				});
+			}
+			const deadline = AbortSignal.timeout(120_000);
+			const signal = turnSignal
+				? AbortSignal.any([turnSignal, deadline])
+				: deadline;
+			signal.throwIfAborted();
+			const result = await this.imageGenerator(target, prompt, images, signal);
+			signal.throwIfAborted();
+			return {
+				imageId: await saveSessionImage(dir, result.image),
+				model: result.model,
+			};
+		} finally {
+			release();
+		}
+	}
+
 	async startTurn(
 		profileId: string,
 		sessionId: string,
@@ -420,6 +484,7 @@ export class SessionService {
 		{ tools, images }: { tools?: TurnTools; images?: TurnImage[] } = {},
 	) {
 		if (!text.trim()) throw new Error("INVALID_INPUT");
+		const { imageGenerationProfileId } = await this.store.getProfile(profileId);
 		if (await this.openSession(profileId, sessionId))
 			throw new Error("SESSION_READ_ONLY");
 		this.requireOpen();
@@ -431,6 +496,20 @@ export class SessionService {
 		if (images?.length && !entry.session.model?.input.includes("image"))
 			throw new Error("IMAGE_INPUT_UNSUPPORTED");
 		const release = this.activity.beginSession(profileId);
+		const turnTools = imageGenerationProfileId
+			? withChatImageTool(
+					(prompt, reference, signal) =>
+						this.generateChatImage(
+							profileId,
+							sessionId,
+							imageGenerationProfileId,
+							prompt,
+							reference,
+							signal,
+						),
+					tools,
+				)
+			: tools;
 		entry.busy = true;
 		clearTimeout(entry.idleTimer);
 		const turn = (async () => {
@@ -440,7 +519,7 @@ export class SessionService {
 			} = { status: "completed" };
 			let uninstall: (() => void) | undefined;
 			try {
-				if (tools) uninstall = installTurnTools(entry.session, tools);
+				if (turnTools) uninstall = installTurnTools(entry.session, turnTools);
 				this.emit({
 					type: "session_updated",
 					profileId,
@@ -459,7 +538,7 @@ export class SessionService {
 			} catch (error) {
 				outcome = { status: "failed", error: String(error) };
 			} finally {
-				tools?.close();
+				turnTools?.close();
 				try {
 					uninstall?.();
 				} catch {

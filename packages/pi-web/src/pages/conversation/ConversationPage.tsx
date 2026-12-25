@@ -8,6 +8,14 @@ import Transcript from "./components/Transcript";
 export default function ConversationPage() {
 	const { profiles, conversation: state } = useAppContext();
 	const connected = () => state.connection() === "connected";
+	const missingImageTarget = () => {
+		const target = profiles().find(
+			({ id }) => id === state.profile(),
+		)?.imageGenerationProfileId;
+		return target && !profiles().some(({ id }) => id === target)
+			? target
+			: undefined;
+	};
 	let discovery: AbortController | undefined;
 	onCleanup(() => discovery?.abort());
 	createEffect(
@@ -85,12 +93,24 @@ export default function ConversationPage() {
 						</p>
 					</Show>
 
+					<Show when={missingImageTarget()}>
+						{(id) => (
+							<p class="status" role="status">
+								Image generation profile {id()} is unavailable.
+							</p>
+						)}
+					</Show>
 					<Show when={state.session()}>
-						<Transcript
-							messages={state.messages()}
-							partial={state.partial()}
-							tools={state.tools()}
-						/>
+						{(sessionId) => (
+							<Transcript
+								messages={state.messages()}
+								partial={state.partial()}
+								tools={state.tools()}
+								imageUrl={(id) =>
+									`api/profiles/${encodeURIComponent(state.profile())}/sessions/${encodeURIComponent(sessionId())}/images/${encodeURIComponent(id)}`
+								}
+							/>
+						)}
 					</Show>
 					<ConversationComposer
 						session={state.session()}

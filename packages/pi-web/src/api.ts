@@ -1,6 +1,7 @@
 export interface Profile {
 	id: string;
 	name: string;
+	imageGenerationProfileId?: string;
 }
 export type ProfileCapabilities =
 	| {

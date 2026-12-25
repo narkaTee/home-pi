@@ -1,4 +1,4 @@
-import { createSignal, Show, untrack } from "solid-js";
+import { createSignal, For, Show, untrack } from "solid-js";
 import type { createProfileEditor } from "../profile-editor-state";
 import ProfileSettingsFields from "./ProfileSettingsFields";
 
@@ -11,6 +11,9 @@ export default function ProfileEditor(props: {
 		untrack(() => (state.parsed().settings ? "form" : "json")),
 	);
 	const jsonError = () => state.parsed().error;
+	const missingTarget = () =>
+		state.imageProfile() &&
+		!state.imageProfiles().some(({ id }) => id === state.imageProfile());
 	return (
 		<form
 			aria-label="Profile editor"
@@ -28,6 +31,31 @@ export default function ProfileEditor(props: {
 				disabled={state.busy()}
 				onInput={(event) => state.setName(event.currentTarget.value)}
 			/>
+			<label for="image-generation-profile">Image generation profile</label>
+			<select
+				id="image-generation-profile"
+				disabled={state.busy()}
+				onChange={(event) => state.setImageProfile(event.currentTarget.value)}
+			>
+				<option value="" selected={!state.imageProfile()}>
+					Disabled
+				</option>
+				<Show when={missingTarget()}>
+					<option value={state.imageProfile()} selected>
+						{state.imageProfile()} (unavailable)
+					</option>
+				</Show>
+				<For each={state.imageProfiles()}>
+					{(profile) => (
+						<option
+							value={profile.id}
+							selected={profile.id === state.imageProfile()}
+						>
+							{profile.name}
+						</option>
+					)}
+				</For>
+			</select>
 			<fieldset class="editor-modes" aria-label="Settings editor mode">
 				<button
 					type="button"

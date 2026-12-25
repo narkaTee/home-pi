@@ -3,6 +3,7 @@ import type { Profile } from "@home-pi/pi-runtime";
 export interface ProfileMetadata {
 	id: string;
 	name: string;
+	imageGenerationProfileId?: string;
 }
 
 export interface ProfileSettings {
@@ -31,7 +32,11 @@ export interface ConfigStore {
 	listProfiles(): Promise<ProfileMetadata[]>;
 	getProfile(id: string): Promise<ProfileMetadata>;
 	createProfile(name: string): Promise<ProfileMetadata>;
-	updateProfile(id: string, name: string): Promise<ProfileMetadata>;
+	updateProfile(
+		id: string,
+		name: string,
+		imageGenerationProfileId?: string | null,
+	): Promise<ProfileMetadata>;
 	deleteProfile(id: string): Promise<void>;
 	/** Resolve Pi's directories. Throws InvalidProfileId or ProfileNotFound as appropriate. */
 	resolveProfile(
