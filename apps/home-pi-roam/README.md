@@ -14,6 +14,8 @@ Roam's instance and vault data persist under `/data/state`. The app runs Roam as
 
 ## Bundled plugins
 
-Put plugin repositories under `plugins/`. The image marks them as required in Roam's device policy. Rebuild the app to update them. The bundled `home-pi.ha` starter is visible on the **Plugins** page and does not provide HA services or tools yet.
+The image loads bundled plugins from `plugins/` as required by Roam's device policy. Rebuild the app to update them.
+
+[Home Pi Profiles](plugins/profiles/) adds the **Home Pi Profile** kind. In Roam, open **Global Settings → New here → Home Pi Profile**, name it, and configure it in Settings using Roam's providers. You can also create it in an existing workspace. The plugin supports profile-scoped invitations and verification, but does not run conversations or AI Tasks yet.
 
 The pinned npm runtime and lockfile live under `runtime/`, separate from the original Home Pi workspace.
