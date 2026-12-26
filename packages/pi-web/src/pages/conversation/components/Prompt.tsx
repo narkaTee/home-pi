@@ -1,5 +1,6 @@
 import { type ParentProps, Show } from "solid-js";
 import ImageAttachments from "./ImageAttachments";
+import PromptInput from "./PromptInput";
 
 export default function Prompt(
 	props: ParentProps<{
@@ -24,14 +25,12 @@ export default function Prompt(
 				props.onSend();
 			}}
 		>
-			<label for="prompt">Message</label>
-			<textarea
+			<PromptInput
 				id="prompt"
-				rows={4}
+				label="Message"
 				placeholder="Write a message…"
-				required
 				value={props.value}
-				onInput={(event) => props.onInput(event.currentTarget.value)}
+				onInput={props.onInput}
 			/>
 			<ImageAttachments
 				enabled={props.imageInput}

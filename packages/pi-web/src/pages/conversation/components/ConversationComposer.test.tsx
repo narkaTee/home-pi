@@ -35,9 +35,9 @@ function setup(
 	return { onSend, onStop, onGenerate };
 }
 
-test("submits a chat prompt", () => {
+test("submits a chat prompt with Enter", () => {
 	const { onSend } = setup();
-	fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+	fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
 	expect(onSend).toHaveBeenCalledOnce();
 });
 
@@ -70,7 +70,7 @@ test.for([true, false])(
 		const attachments = screen.queryByRole("button", { name: "Attach images" });
 		if (imageInput) expect(attachments).toBeEnabled();
 		else expect(attachments).not.toBeInTheDocument();
-		fireEvent.click(screen.getByRole("button", { name: "Generate image" }));
+		fireEvent.keyDown(screen.getByLabelText("Image prompt"), { key: "Enter" });
 		expect(onGenerate).toHaveBeenCalledOnce();
 	},
 );

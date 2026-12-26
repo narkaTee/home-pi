@@ -1,4 +1,5 @@
 import ImageAttachments from "./ImageAttachments";
+import PromptInput from "./PromptInput";
 
 export default function ImagePrompt(props: {
 	value: string;
@@ -19,14 +20,12 @@ export default function ImagePrompt(props: {
 				props.onGenerate();
 			}}
 		>
-			<label for="image-prompt">Image prompt</label>
-			<textarea
+			<PromptInput
 				id="image-prompt"
-				rows={4}
+				label="Image prompt"
 				placeholder="Describe the image you want to generate…"
-				required
 				value={props.value}
-				onInput={(event) => props.onInput(event.currentTarget.value)}
+				onInput={props.onInput}
 			/>
 			<ImageAttachments
 				enabled={props.imageInput}
