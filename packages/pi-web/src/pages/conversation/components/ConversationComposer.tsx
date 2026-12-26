@@ -24,7 +24,7 @@ export default function ConversationComposer(props: {
 	const DeleteSessionButton = () => (
 		<button
 			type="button"
-			class="secondary"
+			class="danger"
 			disabled={props.busy || props.working || !props.connected}
 			onClick={props.onDelete}
 		>
@@ -39,7 +39,12 @@ export default function ConversationComposer(props: {
 					when={props.imageEnabled}
 					fallback={
 						<Show when={props.chatEnabled}>
-							<p>Select or create a session to start a conversation.</p>
+							<div class="conversation-empty">
+								<h3>Start a conversation</h3>
+								<p class="muted">
+									Select or create a session to start a conversation.
+								</p>
+							</div>
 						</Show>
 					}
 				>
@@ -62,9 +67,12 @@ export default function ConversationComposer(props: {
 				fallback={
 					<>
 						<Show when={props.readOnly}>
-							<p>Image task history is view only.</p>
+							<div class="history-note">
+								<span class="tag">Read only</span>
+								<p>Image task history is view only.</p>
+							</div>
 						</Show>
-						<div class="actions">
+						<div class="panel-actions actions">
 							<DeleteSessionButton />
 						</div>
 					</>

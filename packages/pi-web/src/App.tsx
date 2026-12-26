@@ -17,6 +17,15 @@ function Navigation(props: { settingsAllowed: boolean }) {
 				href={Router.paths()}
 				aria-current={currentPath() === "/" ? "page" : "false"}
 			>
+				<svg
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.5"
+					aria-hidden="true"
+				>
+					<path d="M4 5h16v12H9l-5 3zM8 9h8m-8 4h5" />
+				</svg>
 				Conversation
 			</a>
 			<Show when={props.settingsAllowed}>
@@ -25,6 +34,15 @@ function Navigation(props: { settingsAllowed: boolean }) {
 					href={Router.paths.settings}
 					aria-current={currentPath() === "/settings" ? "page" : "false"}
 				>
+					<svg
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						aria-hidden="true"
+					>
+						<path d="M4 6h16M4 12h16M4 18h16M9 3v6m6 0v6m-5 0v6" />
+					</svg>
 					Settings
 				</a>
 			</Show>
@@ -71,21 +89,42 @@ export default function App() {
 		>
 			<Router>
 				{(props) => (
-					<>
-						<header class="header">
-							<div class="header-inner">
-								<h1>home-pi</h1>
-								<span class="subtitle">Pi assistant</span>
+					<div class="app-shell">
+						<button
+							class="skip-link"
+							type="button"
+							onClick={() => {
+								document.getElementById("workspace")?.focus();
+							}}
+						>
+							Skip to content
+						</button>
+						<aside class="app-rail" aria-label="Home Pi">
+							<div class="brand">
+								<svg
+									width="40"
+									height="40"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.5"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									aria-hidden="true"
+								>
+									<path d="m4 11 8-7 8 7M6 10v10h12V10m-9 3 2 2-2 2m4 0h2" />
+								</svg>
+								<strong>Home Pi</strong>
 							</div>
-						</header>
-						<main>
 							<Navigation settingsAllowed={access() === "allowed"} />
+						</aside>
+						<main id="workspace" class="workspace" tabindex={-1}>
 							<Loading fallback={<p>Loading…</p>}>{props.children}</Loading>
 							<p class="access-status" role="status" aria-live="polite">
 								{accessStatus()}
 							</p>
 						</main>
-					</>
+					</div>
 				)}
 			</Router>
 		</AppContext>

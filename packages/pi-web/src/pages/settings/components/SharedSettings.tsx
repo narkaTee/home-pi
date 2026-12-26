@@ -1,4 +1,4 @@
-import { createMemo, createSignal } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import { api, jsonObject, jsonOptions, message } from "../../../api";
 
 export function createSharedSettings() {
@@ -46,6 +46,10 @@ export function createSharedSettings() {
 			return;
 		void load(file());
 	}
+	function ensureLoaded() {
+		if (!loadedFile() && !busy()) void load(file());
+	}
+
 	async function save() {
 		const name = loadedFile();
 		if (!name || name !== file() || busy()) return;
@@ -81,84 +85,230 @@ export function createSharedSettings() {
 		busy,
 		dirty,
 		changeFile,
+		ensureLoaded,
 		reload,
 		save,
 	};
 }
 
+const views = [
+	{ file: "shared-settings.json", label: "Default model" },
+	{ file: "models.json", label: "Model definitions" },
+	{ file: "auth.json", label: "Credentials" },
+] as const;
+const defaultFields = [
+	{
+		key: "defaultProvider",
+		label: "Provider",
+		hint: "Shared default provider ID.",
+	},
+	{ key: "defaultModel", label: "Model", hint: "Shared default model ID." },
+] as const;
+
 export default function SharedSettings(props: {
 	state: ReturnType<typeof createSharedSettings>;
 }) {
+	const state = props.state;
+	const [json, setJson] = createSignal(false);
+	const [showCredentials, setShowCredentials] = createSignal(false);
+	const isDefaults = () => state.file() === "shared-settings.json";
+	const isCredentials = () => state.file() === "auth.json";
+	const loaded = () => state.loadedFile() === state.file();
+	const current = () => views.find(({ file }) => file === state.file());
+	const defaults = createMemo(() => {
+		if (!isDefaults() || !loaded()) return undefined;
+		try {
+			return jsonObject(state.text());
+		} catch {
+			return undefined;
+		}
+	});
+	const showForm = () => isDefaults() && !json() && !!defaults();
+	function editDefault(
+		key: (typeof defaultFields)[number]["key"],
+		value: string,
+	) {
+		const data = { ...defaults() };
+		if (value) data[key] = value;
+		else delete data[key];
+		state.setText(`${JSON.stringify(data, null, 2)}\n`);
+	}
 	return (
-		<details
-			class="shared-settings"
-			onToggle={(event) => {
-				if (
-					event.currentTarget.open &&
-					!props.state.loadedFile() &&
-					!props.state.busy()
-				)
-					props.state.reload();
-			}}
-		>
-			<summary>Shared provider configuration</summary>
-			<div class="card-content">
-				<p>
-					Only defaultProvider and defaultModel apply from global defaults.
-					Credentials are visible in this editor and shared by all profiles.
-				</p>
-				<label for="file">Configuration file</label>
-				<select
-					id="file"
-					value={props.state.file()}
-					disabled={props.state.busy()}
-					onChange={(event) => {
-						if (!props.state.changeFile(event.currentTarget.value))
-							event.currentTarget.value = props.state.file();
-					}}
-				>
-					<option value="shared-settings.json">Global model defaults</option>
-					<option>models.json</option>
-					<option>auth.json</option>
-				</select>
-				<label for="json">JSON</label>
-				<textarea
-					id="json"
-					class="code"
-					rows={12}
-					spellcheck={false}
-					value={props.state.text()}
-					disabled={props.state.busy()}
-					onInput={(event) => props.state.setText(event.currentTarget.value)}
-				/>
-				<div class="actions">
+		<div class="provider-content">
+			<section class="panel" aria-labelledby="providers-heading">
+				<header class="panel-heading">
+					<div>
+						<p class="eyebrow">Shared across profiles</p>
+						<h2 id="providers-heading">Providers</h2>
+						<p class="muted">
+							Manage the defaults, model definitions, and credentials available
+							to all profiles.
+						</p>
+					</div>
+				</header>
+				<fieldset class="view-tabs panel-tabs" aria-label="Provider views">
+					<For each={views}>
+						{({ file, label }) => (
+							<button
+								type="button"
+								aria-pressed={state.file() === file ? "true" : "false"}
+								aria-controls="provider-editor"
+								disabled={state.busy()}
+								onClick={() => {
+									if (state.file() !== file && state.changeFile(file))
+										setShowCredentials(false);
+								}}
+							>
+								{label}
+							</button>
+						)}
+					</For>
+				</fieldset>
+			</section>
+			<section
+				class="panel"
+				id="provider-editor"
+				aria-labelledby="provider-editor-heading"
+			>
+				<header class="panel-heading">
+					<div>
+						<h3 id="provider-editor-heading">{current()?.label}</h3>
+						<Show when={isDefaults()}>
+							<p class="muted">
+								Applies when a profile leaves its provider or model unset.
+							</p>
+						</Show>
+						<Show when={isCredentials()}>
+							<p class="muted">
+								Provider credentials are shared by all profiles.
+							</p>
+						</Show>
+					</div>
+					<Show
+						when={isDefaults()}
+						fallback={<code class="tag">{state.file()}</code>}
+					>
+						<fieldset class="view-tabs" aria-label="Default model editor view">
+							<button
+								type="button"
+								aria-pressed={!json() ? "true" : "false"}
+								disabled={!defaults()}
+								onClick={() => setJson(false)}
+							>
+								Form
+							</button>
+							<button
+								type="button"
+								aria-pressed={json() ? "true" : "false"}
+								onClick={() => setJson(true)}
+							>
+								JSON
+							</button>
+						</fieldset>
+					</Show>
+				</header>
+				<div class="panel-body">
+					<Show when={isCredentials()}>
+						<button
+							type="button"
+							class="secondary"
+							aria-expanded={showCredentials() ? "true" : "false"}
+							aria-controls="provider-fields"
+							onClick={() => setShowCredentials(!showCredentials())}
+						>
+							{showCredentials() ? "Hide JSON editor" : "Show JSON editor"}
+						</button>
+					</Show>
+					<div
+						id="provider-fields"
+						hidden={isCredentials() && !showCredentials()}
+					>
+						<Show
+							when={loaded() && showForm()}
+							fallback={
+								<Show when={loaded() && (!isDefaults() || json())}>
+									<label for="provider-json">JSON</label>
+									<textarea
+										id="provider-json"
+										class="code"
+										rows={12}
+										spellcheck={false}
+										autocomplete="off"
+										value={state.text()}
+										disabled={state.busy()}
+										onInput={(event) =>
+											state.setText(event.currentTarget.value)
+										}
+									/>
+								</Show>
+							}
+						>
+							<For each={defaultFields}>
+								{({ key, label, hint }) => (
+									<div class="field-row">
+										<div>
+											<label for={key}>{label}</label>
+											<span class="muted field-hint" id={`${key}-hint`}>
+												{hint}
+											</span>
+										</div>
+										<input
+											id={key}
+											aria-describedby={`${key}-hint`}
+											value={
+												typeof defaults()?.[key] === "string"
+													? String(defaults()?.[key])
+													: ""
+											}
+											disabled={
+												state.busy() ||
+												(defaults()?.[key] !== undefined &&
+													typeof defaults()?.[key] !== "string")
+											}
+											placeholder={
+												defaults()?.[key] === undefined
+													? "Not set"
+													: "Edit current value in JSON"
+											}
+											onInput={(event) =>
+												editDefault(key, event.currentTarget.value)
+											}
+										/>
+									</div>
+								)}
+							</For>
+						</Show>
+					</div>
+				</div>
+				<footer class="panel-actions actions">
 					<span
-						class={["status", { error: props.state.error() }]}
+						class={["status", { error: state.error() }]}
 						role="status"
 						aria-live="polite"
 					>
-						{props.state.status()}
+						{state.status()}
 					</span>
 					<button
 						type="button"
 						class="secondary"
-						disabled={props.state.busy()}
-						onClick={props.state.reload}
+						disabled={state.busy()}
+						onClick={state.reload}
 					>
 						Reload
 					</button>
 					<button
 						type="button"
 						disabled={
-							props.state.busy() ||
-							props.state.loadedFile() !== props.state.file()
+							state.busy() ||
+							!loaded() ||
+							(isCredentials() && !showCredentials())
 						}
-						onClick={props.state.save}
+						onClick={state.save}
 					>
 						Save
 					</button>
-				</div>
-			</div>
-		</details>
+				</footer>
+			</section>
+		</div>
 	);
 }

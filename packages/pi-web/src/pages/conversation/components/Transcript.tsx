@@ -1,11 +1,18 @@
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import { imageMimeTypes, type Message } from "../../../session-client";
 import type { ToolActivity } from "../conversation-state";
+
+type Preview = { url: string; alt: string };
+type OpenPreview = (
+	event: MouseEvent & { currentTarget: HTMLAnchorElement },
+	image: Preview,
+) => void;
 
 function TranscriptMessage(props: {
 	message: Message;
 	partial?: boolean;
 	imageUrl?: (id: string) => string;
+	openPreview: OpenPreview;
 }) {
 	const generated = () =>
 		props.message.role === "toolResult" &&
@@ -40,12 +47,25 @@ function TranscriptMessage(props: {
 									)
 										return <p>Image preview unavailable.</p>;
 									return (
-										<img
-											class="transcript-image"
-											loading="lazy"
-											alt="Attachment"
-											src={`data:${block.mimeType};base64,${block.data}`}
-										/>
+										<a
+											class="image-trigger"
+											href={`data:${block.mimeType};base64,${block.data}`}
+											download="attachment"
+											aria-label="Open attached image"
+											onClick={(event) =>
+												props.openPreview(event, {
+													url: event.currentTarget.href,
+													alt: "Attachment",
+												})
+											}
+										>
+											<img
+												class="transcript-image"
+												loading="lazy"
+												alt="Attachment"
+												src={`data:${block.mimeType};base64,${block.data}`}
+											/>
+										</a>
 									);
 								}
 								if (block.type === "thinking")
@@ -79,6 +99,10 @@ function TranscriptMessage(props: {
 						target="_blank"
 						rel="noreferrer"
 						aria-label="Open generated image"
+						class="image-trigger"
+						onClick={(event) =>
+							props.openPreview(event, { url: url(), alt: "Generated result" })
+						}
 					>
 						<img
 							class="transcript-image"
@@ -102,20 +126,47 @@ export default function Transcript(props: {
 	tools: Record<string, ToolActivity>;
 	imageUrl?: (id: string) => string;
 }) {
+	const [preview, setPreview] = createSignal<Preview>();
+	let dialog!: HTMLDialogElement;
+	let trigger: HTMLAnchorElement | undefined;
+	const openPreview: OpenPreview = (event, image) => {
+		if (
+			typeof dialog.showModal !== "function" ||
+			event.metaKey ||
+			event.ctrlKey ||
+			event.shiftKey ||
+			event.altKey
+		)
+			return;
+		event.preventDefault();
+		trigger = event.currentTarget;
+		setPreview(image);
+		dialog.showModal();
+	};
 	return (
 		<>
-			<section aria-label="Transcript">
+			<section class="transcript" aria-label="Transcript">
 				<For each={props.messages.filter((item) => item.role !== "system")}>
 					{(item) => (
-						<TranscriptMessage message={item} imageUrl={props.imageUrl} />
+						<TranscriptMessage
+							message={item}
+							imageUrl={props.imageUrl}
+							openPreview={openPreview}
+						/>
 					)}
 				</For>
 				<Show when={props.partial}>
-					{(item) => <TranscriptMessage message={item()} partial />}
+					{(item) => (
+						<TranscriptMessage
+							message={item()}
+							partial
+							openPreview={openPreview}
+						/>
+					)}
 				</Show>
 			</section>
 			<Show when={Object.keys(props.tools).length}>
-				<section aria-label="Tool activity">
+				<section class="tool-activity" aria-label="Tool activity">
 					<h3>Tool activity</h3>
 					<For each={Object.values(props.tools)}>
 						{(tool) => (
@@ -135,6 +186,40 @@ export default function Transcript(props: {
 					</For>
 				</section>
 			</Show>
+			<dialog
+				class="image-viewer"
+				aria-label="Image preview"
+				ref={dialog}
+				onClose={() => {
+					setPreview(undefined);
+					if (trigger?.isConnected) trigger.focus();
+					trigger = undefined;
+				}}
+			>
+				<div class="viewer-actions actions">
+					<Show when={preview()}>
+						{(image) => (
+							<a
+								class="button-link"
+								href={image().url}
+								download={image().alt === "Attachment" ? "attachment" : true}
+							>
+								Download image
+							</a>
+						)}
+					</Show>
+					<button
+						type="button"
+						class="secondary"
+						onClick={() => dialog.close()}
+					>
+						Close preview
+					</button>
+				</div>
+				<Show when={preview()}>
+					{(image) => <img src={image().url} alt={image().alt} />}
+				</Show>
+			</dialog>
 		</>
 	);
 }

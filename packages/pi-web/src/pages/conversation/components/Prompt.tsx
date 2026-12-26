@@ -18,6 +18,7 @@ export default function Prompt(
 ) {
 	return (
 		<form
+			class="composer"
 			onSubmit={(event) => {
 				event.preventDefault();
 				props.onSend();
@@ -43,6 +44,7 @@ export default function Prompt(
 				{props.children}
 				<Show when={props.busy}>
 					<button
+						class="danger"
 						type="button"
 						disabled={!props.connected}
 						onClick={() => props.onStop()}

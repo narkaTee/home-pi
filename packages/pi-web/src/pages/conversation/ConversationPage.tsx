@@ -54,12 +54,48 @@ export default function ConversationPage() {
 			if (fallback) queueMicrotask(() => void state.changeProfile(fallback));
 		},
 	);
+	const connectionNotice = () =>
+		state.connection() === "connecting"
+			? "Connecting to Pi…"
+			: state.connection() === "disconnected"
+				? "Disconnected. Reconnecting…"
+				: state.status();
+	const current = () =>
+		state.sessions().find((item) => item.sessionId === state.session());
 	return (
-		<section class="card" aria-labelledby="conversation-title">
-			<div class="card-header">
-				<h2 id="conversation-title">Conversation</h2>
+		<section class="page" aria-labelledby="conversation-title">
+			<header class="page-heading">
+				<h1 id="conversation-title">Conversation</h1>
+				<p>Start a session or pick up an earlier conversation.</p>
+			</header>
+			<div class="conversation-notices">
+				{" "}
+				<Show when={connectionNotice()}>
+					{(status) => (
+						<p class="conversation-notice" role="status">
+							{status()}
+						</p>
+					)}
+				</Show>
+				<Show when={state.error()}>
+					<p class="conversation-notice error" role="alert">
+						{state.error()}
+					</p>
+				</Show>
+				<Show when={capabilityNotice()}>
+					<p class="conversation-notice" role="status">
+						{capabilityNotice()}
+					</p>
+				</Show>
+				<Show when={missingImageTarget()}>
+					{(id) => (
+						<p class="conversation-notice" role="status">
+							Image generation profile {id()} is unavailable.
+						</p>
+					)}
+				</Show>
 			</div>
-			<div class="card-content settings-layout">
+			<div class="split-layout">
 				<SessionSidebar
 					profiles={profiles()}
 					profile={state.profile()}
@@ -74,32 +110,24 @@ export default function ConversationPage() {
 					onNewImage={state.newImage}
 					onOpen={state.open}
 				/>
-				<div class="session-content">
-					<p class="status" role="status">
-						{state.connection() === "connecting"
-							? "Connecting to Pi…"
-							: state.connection() === "disconnected"
-								? "Disconnected. Reconnecting…"
-								: state.status()}
-					</p>
-					<Show when={state.error()}>
-						<p class="status error" role="alert">
-							{state.error()}
-						</p>
-					</Show>
-					<Show when={capabilityNotice()}>
-						<p class="status" role="status">
-							{capabilityNotice()}
-						</p>
-					</Show>
-
-					<Show when={missingImageTarget()}>
-						{(id) => (
-							<p class="status" role="status">
-								Image generation profile {id()} is unavailable.
+				<div class="panel session-content">
+					<header class="panel-heading">
+						<div>
+							<h2>
+								{current()?.name ||
+									state.session() ||
+									(state.imageEnabled() ? "New image task" : "Session")}
+							</h2>
+							<p class="muted">
+								{profiles().find(({ id }) => id === state.profile())?.name}
 							</p>
-						)}
-					</Show>
+						</div>
+						<Show when={state.busy()}>
+							<span class="tag session-running" role="status">
+								{state.partial() ? "Streaming…" : "Running"}
+							</span>
+						</Show>
+					</header>
 					<Show when={state.session()}>
 						{(sessionId) => (
 							<Transcript

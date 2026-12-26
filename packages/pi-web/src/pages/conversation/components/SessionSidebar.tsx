@@ -17,20 +17,7 @@ export default function SessionSidebar(props: {
 	onOpen: (id: string) => void;
 }) {
 	return (
-		<aside aria-label="Sessions">
-			<label for="prompt-profile">Profile</label>
-			<select
-				id="prompt-profile"
-				value={props.profile}
-				disabled={!props.connected || props.working}
-				onChange={(event) =>
-					void props.onChangeProfile(event.currentTarget.value)
-				}
-			>
-				<For each={props.profiles}>
-					{(profile) => <option value={profile.id}>{profile.name}</option>}
-				</For>
-			</select>
+		<aside class="panel sidebar" aria-label="Sessions">
 			<div class="list-heading">
 				<h3>Sessions</h3>
 				<Show when={props.chatEnabled}>
@@ -54,6 +41,19 @@ export default function SessionSidebar(props: {
 					</button>
 				</Show>
 			</div>
+			<label for="prompt-profile">Profile</label>
+			<select
+				id="prompt-profile"
+				value={props.profile}
+				disabled={!props.connected || props.working}
+				onChange={(event) =>
+					void props.onChangeProfile(event.currentTarget.value)
+				}
+			>
+				<For each={props.profiles}>
+					{(profile) => <option value={profile.id}>{profile.name}</option>}
+				</For>
+			</select>
 			<ul class="profile-list">
 				<For each={props.sessions} fallback={<li>No sessions</li>}>
 					{(item) => (

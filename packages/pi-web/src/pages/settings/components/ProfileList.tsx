@@ -9,7 +9,7 @@ export default function ProfileList(props: {
 	onSelect: (id: string) => void;
 }) {
 	return (
-		<aside aria-label="Profiles">
+		<aside class="panel sidebar" aria-label="Profiles">
 			<div class="list-heading">
 				<h3>Profiles</h3>
 				<button

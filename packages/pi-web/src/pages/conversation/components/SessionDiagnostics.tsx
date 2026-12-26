@@ -14,13 +14,18 @@ export default function SessionDiagnostics(props: {
 			<summary>Session diagnostics</summary>
 			<p>Raw messages and recent events may contain sensitive information.</p>
 			<Show when={diagnosticsOpen()}>
-				<pre>
-					{JSON.stringify(
+				<label for="diagnostics-json">Diagnostics (JSON)</label>
+				<textarea
+					id="diagnostics-json"
+					class="code"
+					readonly
+					rows={10}
+					value={JSON.stringify(
 						{ messages: props.messages, events: props.events },
 						null,
 						2,
 					)}
-				</pre>
+				/>
 			</Show>
 		</details>
 	);

@@ -13,6 +13,7 @@ export default function ImagePrompt(props: {
 }) {
 	return (
 		<form
+			class="composer"
 			onSubmit={(event) => {
 				event.preventDefault();
 				props.onGenerate();

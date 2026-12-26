@@ -11,9 +11,12 @@ export default function ProfilePackages(props: {
 }) {
 	const [source, setSource] = createSignal("");
 	return (
-		<section class="profile-packages" aria-labelledby="profile-packages-title">
+		<section
+			class="profile-packages panel-body"
+			aria-labelledby="profile-packages-title"
+		>
 			<h3 id="profile-packages-title">Packages</h3>
-			<p>
+			<p class="trust-notice">
 				Packages can run code with the server’s permissions.{" "}
 				<b>Install sources you trust.</b> Changes load in fresh sessions.
 			</p>

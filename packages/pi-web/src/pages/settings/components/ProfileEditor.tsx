@@ -17,11 +17,35 @@ export default function ProfileEditor(props: {
 	return (
 		<form
 			aria-label="Profile editor"
+			class="profile-editor panel-body"
 			onSubmit={(event) => {
 				event.preventDefault();
 				if (!jsonError()) void state.save();
 			}}
 		>
+			<header class="editor-heading">
+				<h3>Configuration</h3>
+				<fieldset class="editor-modes" aria-label="Settings editor mode">
+					<button
+						type="button"
+						class={mode() === "form" ? undefined : "secondary"}
+						aria-pressed={mode() === "form" ? "true" : "false"}
+						disabled={state.busy() || Boolean(jsonError())}
+						onClick={() => setMode("form")}
+					>
+						Form
+					</button>
+					<button
+						type="button"
+						class={mode() === "json" ? undefined : "secondary"}
+						aria-pressed={mode() === "json" ? "true" : "false"}
+						disabled={state.busy()}
+						onClick={() => setMode("json")}
+					>
+						JSON
+					</button>
+				</fieldset>
+			</header>
 			<label for="profile-name">Name</label>
 			<input
 				id="profile-name"
@@ -56,26 +80,6 @@ export default function ProfileEditor(props: {
 					)}
 				</For>
 			</select>
-			<fieldset class="editor-modes" aria-label="Settings editor mode">
-				<button
-					type="button"
-					class={mode() === "form" ? undefined : "secondary"}
-					aria-pressed={mode() === "form" ? "true" : "false"}
-					disabled={state.busy() || Boolean(jsonError())}
-					onClick={() => setMode("form")}
-				>
-					Form
-				</button>
-				<button
-					type="button"
-					class={mode() === "json" ? undefined : "secondary"}
-					aria-pressed={mode() === "json" ? "true" : "false"}
-					disabled={state.busy()}
-					onClick={() => setMode("json")}
-				>
-					JSON
-				</button>
-			</fieldset>
 			<Show
 				when={mode() === "form" && state.parsed().settings}
 				fallback={
@@ -112,9 +116,12 @@ export default function ProfileEditor(props: {
 				)}
 			</Show>
 			<div class="actions">
+				<Show when={props.id === "default"}>
+					<p class="status">The built-in Default profile can’t be deleted.</p>
+				</Show>
 				<button
 					type="button"
-					class="secondary"
+					class="danger"
 					disabled={state.busy() || props.id === "default"}
 					onClick={state.remove}
 				>

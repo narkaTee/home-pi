@@ -44,6 +44,11 @@ test("workspace package install preserves the profile JSON draft and revision", 
 	)) as HTMLTextAreaElement;
 	const draft = json.value.replace('"keep"', '"edited"');
 	fireEvent.input(json, { target: { value: draft } });
+	fireEvent.click(screen.getByRole("button", { name: "Packages" }));
+	flush();
+	expect(
+		screen.queryByRole("form", { name: "Profile editor" }),
+	).not.toBeInTheDocument();
 	const source = screen.getByLabelText("Package source");
 	fireEvent.input(source, { target: { value: "npm:@example/package" } });
 	flush();
@@ -56,6 +61,8 @@ test("workspace package install preserves the profile JSON draft and revision", 
 		source: "npm:@example/package",
 	});
 	expect(new Headers(call?.headers).has("If-Match")).toBe(false);
+	fireEvent.click(screen.getByRole("button", { name: "Configuration" }));
+	flush();
 	expect(json.value).toBe(draft);
 	const editor = within(screen.getByRole("form", { name: "Profile editor" }));
 	fireEvent.click(editor.getByRole("button", { name: "Save" }));
