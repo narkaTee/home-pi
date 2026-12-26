@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { until, withTicks } from "@earendil-works/pi-roam/v1";
+import { type ThingId, until, withTicks } from "@earendil-works/pi-roam/v1";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
-import { within } from "@earendil-works/pi-roam/v1/testing";
+import { callAnswer, within } from "@earendil-works/pi-roam/v1/testing";
 import { Profile } from "../contract.ts";
-import { runAssist } from "./support/assist-client.ts";
+import { assistOffer, assistTool, runAssist } from "./support/assist-client.ts";
 import {
 	createConversationProfile,
 	createProfile,
@@ -24,6 +24,18 @@ async function pairingPrincipal(env: RoamFixture, token: string) {
 	);
 	assert.ok(principal?.kind === "person");
 	return principal;
+}
+
+async function revokeProfileGrant(
+	env: RoamFixture,
+	thing: ThingId,
+	token: string,
+) {
+	const { person } = await pairingPrincipal(env, token);
+	await workspaceShare(env).unsetRole(
+		{ thing, party: { kind: "person", person } },
+		env.context,
+	);
 }
 
 test("a profile invitation can only be redeemed once", async (t) => {
@@ -106,18 +118,51 @@ test("revoking a profile grant hides the descriptor and rejects Assist runs", as
 	const env = await createRoamFixture(t);
 	const profile = await createConversationProfile(env);
 	const { token, headers } = await pairProfile(env, profile.thing);
-	const principal = await pairingPrincipal(env, token);
 
-	await workspaceShare(env).unsetRole(
-		{
-			thing: profile.thing,
-			party: { kind: "person", person: principal.person },
-		},
-		env.context,
-	);
+	await revokeProfileGrant(env, profile.thing, token);
 
 	assert.equal((await fetch(profile.url, { headers })).status, 404);
 	assert.deepEqual(await runAssist({ url: profile.socketUrl, headers }), {
+		code: 1008,
+		reply: undefined,
+		toolCalls: [],
+	});
+});
+
+test("revoking a profile grant lets the active turn finish but rejects the next turn", async (t) => {
+	const env = await createRoamFixture(t);
+	const tools = [assistTool("ha__temperature"), assistTool("ha__humidity")];
+	const reply = "Temperature and humidity checked.";
+	const profile = await createConversationProfile(env, [
+		...tools.map(({ name }) =>
+			callAnswer("ha_assist", { name, arguments: {} }),
+		),
+		reply,
+	]);
+	const { token, headers } = await pairProfile(env, profile.thing);
+	const connection = {
+		url: profile.socketUrl,
+		headers,
+		offer: assistOffer({ conversationId: "ha-chat-1", tools }),
+	};
+
+	const current = await runAssist({
+		...connection,
+		onToolCall: async ({ callId }) => {
+			if (callId === "1") {
+				await revokeProfileGrant(env, profile.thing, token);
+				assert.equal((await fetch(profile.url, { headers })).status, 404);
+			}
+			return { data: { value: 21 }, error: false };
+		},
+	});
+
+	assert.deepEqual(
+		current.toolCalls.map(({ name }) => name),
+		tools.map(({ name }) => name),
+	);
+	assert.deepEqual(current.reply, { kind: "reply", text: reply });
+	assert.deepEqual(await runAssist(connection), {
 		code: 1008,
 		reply: undefined,
 		toolCalls: [],

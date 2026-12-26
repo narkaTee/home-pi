@@ -230,17 +230,8 @@ export default defineFacet((host, self) => {
 						return { kind: "provider_failed" };
 					activePairings.add(pairing);
 					const id = ++nextRun;
-					bridges.set(id, {
-						pairing,
-						assist: {
-							...bridge,
-							call: async (name, args, signal) => {
-								if ((await checkAccess()).kind !== "conversation")
-									throw invalid("args", "Profile unavailable");
-								return bridge.call(name, args, signal);
-							},
-						},
-					});
+					// An admitted turn keeps access to its offered tools until it ends.
+					bridges.set(id, { pairing, assist: bridge });
 					try {
 						return await (await ctx.get(RunAssist, {})).run(
 							{ ...target, id, input },
