@@ -20,6 +20,7 @@
 			"apps/*/tsconfig*.json",
 			"apps/*/src/**",
 			"apps/*/test/**",
+			"apps/home-pi/scripts/build-bundle.mjs",
 			"apps/home-pi-roam/launch.mjs",
 			"apps/home-pi-roam/plugins/**",
 			"apps/home-pi-roam/policy.json",

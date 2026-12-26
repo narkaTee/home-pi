@@ -15,6 +15,10 @@ HOME_PI_STANDALONE=1 npm run dev
 
 Open http://127.0.0.1:8099/. For the VM workflow, see the [HAOS dev helper](../../dev/README.md#haos-development-vm).
 
+## Container build
+
+Build from the repository root with `podman build -f apps/home-pi/Dockerfile -t home-pi:local .`. The image runs the bundled Home Pi server and serves the built frontend. The Pi SDK stays external and is installed through `@home-pi/pi-runtime` using the root lockfile, so Pi ships with its normal dependencies and assets.
+
 ## Configuration
 
 The data directory defaults to `/data/agent` (or `./data` in standalone mode), configurable with `HOME_PI_AGENT_DIR`. It contains `shared/auth.json`, `shared/models.json` and optional `shared/settings.json` for global `defaultProvider` and `defaultModel`, plus `profiles/<id>/profile.json` and native Pi configuration such as `settings.json`, `SYSTEM.md`, and `extensions/`. At startup the app creates the `conversation` (Conversation) and `ai-task` (AI Task) profiles if missing. It does not overwrite existing profiles. New profiles start with `defaultTools: []` and no profile extensions.

@@ -1,16 +1,31 @@
-FROM node:26-trixie-slim AS build
+FROM node:26-trixie-slim AS workspace
 WORKDIR /workspace
 COPY package.json package-lock.json ./
 COPY packages ./packages
 COPY apps ./apps
-RUN npm ci && npm run build && npm prune --omit=dev
+
+FROM workspace AS build
+RUN npm ci \
+    && npm run build -w @home-pi/pi-web \
+    && npm run build -w @home-pi/pi-runtime \
+    && npm run build -w @home-pi/pi-server \
+    && npm run build -w @home-pi/app \
+    && node apps/home-pi/scripts/build-bundle.mjs
+
+FROM workspace AS production-deps
+# pi-runtime declares the SDK we leave external. Workspace code is in the bundle.
+RUN npm ci --omit=dev --workspace=@home-pi/pi-runtime \
+    && node --input-type=module -e 'import.meta.resolve("@earendil-works/pi-coding-agent")' \
+    && if [ -d node_modules/@home-pi ]; then \
+        find node_modules/@home-pi -maxdepth 1 -type l -delete; \
+    fi \
+    && rm -f node_modules/.package-lock.json
 
 FROM node:26-trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git openssh-client \
     && rm -rf /var/lib/apt/lists/*
-WORKDIR /workspace/apps/home-pi
+WORKDIR /opt/home-pi/app
 ENV NODE_ENV=production
-COPY --from=build /workspace/node_modules /workspace/node_modules
-COPY --from=build /workspace/packages /workspace/packages
-COPY --from=build /workspace/apps/home-pi /workspace/apps/home-pi
-CMD ["node", "dist/index.js"]
+COPY --from=production-deps /workspace/node_modules/ ./node_modules/
+COPY --from=build /workspace/apps/home-pi/dist/bundle/ ./
+CMD ["node", "server.mjs"]
