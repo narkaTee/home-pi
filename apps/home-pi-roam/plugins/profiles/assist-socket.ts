@@ -1,11 +1,19 @@
 import { checkValue, type Static } from "@earendil-works/pi-roam/v1";
 import type { Tool, WebSocketHandle } from "@earendil-works/pi-roam/v1/server";
 import { type ConversationAnswer, ConversationInput } from "./contract.ts";
-import type { AssistToolRunner } from "./run-assist.ts";
 
 export const MAX_ASSIST_FRAME_BYTES = 256 * 1024;
 
-export type AssistBridge = AssistToolRunner & { prompt: string; tools: Tool[] };
+export type AssistBridge = {
+	prompt: string;
+	tools: Tool[];
+	signal: AbortSignal;
+	call: (
+		name: string,
+		args: object,
+		signal: AbortSignal,
+	) => Promise<{ data: object; error: boolean }>;
+};
 
 function record(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -22,7 +30,10 @@ export async function assistSocket(
 ): Promise<void> {
 	let receive: ((frame: unknown) => void) | undefined;
 	let reject: ((error: Error) => void) | undefined;
+	const closed = new AbortController();
+	const requestSignal = AbortSignal.any([signal, closed.signal]);
 	const cancel = () => {
+		closed.abort();
 		const fail = reject;
 		receive = undefined;
 		reject = undefined;
@@ -55,7 +66,7 @@ export async function assistSocket(
 	};
 	const next = () =>
 		new Promise<unknown>((resolve, fail) => {
-			if (signal.aborted || socket.readyState !== socket.OPEN)
+			if (requestSignal.aborted || socket.readyState !== socket.OPEN)
 				return fail(new Error("Assist connection closed"));
 			receive = resolve;
 			reject = fail;
@@ -106,22 +117,24 @@ export async function assistSocket(
 		const answer = await run(body, {
 			prompt: frame.prompt,
 			tools,
+			signal: requestSignal,
 			call: async (name, args, callSignal) => {
 				if (callSignal.aborted || !names.has(name))
 					throw new Error("Tool not available");
 				const callId = String(++count);
+				const outgoing = JSON.stringify({
+					kind: "tool_call",
+					callId,
+					name,
+					arguments: args,
+				});
+				if (Buffer.byteLength(outgoing) > MAX_ASSIST_FRAME_BYTES)
+					throw new Error("Assist tool call too large");
 				const waiting = next();
 				const onAbort = expire;
 				callSignal.addEventListener("abort", onAbort, { once: true });
 				try {
-					socket.send(
-						JSON.stringify({
-							kind: "tool_call",
-							callId,
-							name,
-							arguments: args,
-						}),
-					);
+					socket.send(outgoing);
 					const result = await waiting;
 					if (
 						!record(result) ||
@@ -137,7 +150,7 @@ export async function assistSocket(
 				}
 			},
 		});
-		if (!signal.aborted && socket.readyState === socket.OPEN)
+		if (!requestSignal.aborted && socket.readyState === socket.OPEN)
 			socket.send(JSON.stringify(answer));
 	} catch {
 		if (socket.readyState === socket.OPEN)

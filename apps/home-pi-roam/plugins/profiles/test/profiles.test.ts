@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	INVITE_PATH,
+	type SessionId,
 	until,
 	Workspace,
 	withTicks,
@@ -11,6 +12,11 @@ import {
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import {
+	AgentConversation,
+	ROOT_MAIN,
+} from "@earendil-works/pi-roam/v1/sessions";
+import {
+	callAnswer,
 	ids,
 	owner,
 	TEST_MODEL_PROVIDER,
@@ -18,6 +24,7 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
+import type { EntryRecord } from "@earendil-works/pi-roam/v1/worker";
 import { WebSocket } from "ws";
 import { Profile } from "../contract.ts";
 
@@ -44,7 +51,18 @@ test("owners manage profiles and an invited Viewer can verify only the shared pr
 		}, context);
 		const provider = await testModelProvider(
 			server,
-			{ workspace, by: person },
+			{
+				workspace,
+				by: person,
+				script: [
+					callAnswer("ha_assist", { name: "ha__not_offered", arguments: {} }),
+					callAnswer("ha_assist", {
+						name: "ha__test_state",
+						arguments: { name: "Bed Light" },
+					}),
+					"Bed Light is on.",
+				],
+			},
 			context,
 		);
 		const client = await server.client(person, context);
@@ -148,17 +166,19 @@ test("owners manage profiles and an invited Viewer can verify only the shared pr
 		});
 		assert.equal((await fetch(path + other.thing, { headers })).status, 404);
 		const input = [{ role: "user", text: "Hello" }];
+		const calls: unknown[] = [];
 		const socketRun = (
 			id: string,
 			messages = input,
 			beforeSend?: () => Promise<unknown>,
+			toolResult = { data: { state: "on" } as object, error: false },
 		) =>
 			new Promise<{ answer?: unknown; code: number }>((resolve, reject) => {
 				const socket = new WebSocket(
 					`${path.replace("http:", "ws:")}${id}/conversation/ws`,
 					{ headers, handshakeTimeout: 5000 },
 				);
-				const timer = setTimeout(() => socket.terminate(), 5000);
+				const timer = setTimeout(() => socket.terminate(), 10_000);
 				let answer: unknown;
 				socket.once("open", () => {
 					void Promise.resolve(beforeSend?.())
@@ -168,14 +188,30 @@ test("owners manage profiles and an invited Viewer can verify only the shared pr
 									kind: "run",
 									messages,
 									prompt: "",
-									tools: [],
+									tools: [
+										{
+											name: "ha__test_state",
+											description: "Read the light",
+											parameters: { type: "object" },
+										},
+									],
 								}),
 							);
 						})
 						.catch(reject);
 				});
-				socket.once("message", (frame) => {
-					answer = JSON.parse(frame.toString());
+				socket.on("message", (frame) => {
+					const decoded = JSON.parse(frame.toString());
+					if (decoded.kind === "tool_call") {
+						calls.push(decoded);
+						socket.send(
+							JSON.stringify({
+								kind: "tool_result",
+								callId: decoded.callId,
+								...toolResult,
+							}),
+						);
+					} else answer = decoded;
 				});
 				socket.once("error", reject);
 				socket.once("close", (code) => {
@@ -184,9 +220,73 @@ test("owners manage profiles and an invited Viewer can verify only the shared pr
 				});
 			});
 		assert.deepEqual(await socketRun(thing), {
-			answer: { kind: "model_unavailable" },
+			answer: { kind: "reply", text: "Bed Light is on." },
 			code: 1005,
 		});
+		assert.deepEqual(calls, [
+			{
+				kind: "tool_call",
+				callId: "1",
+				name: "ha__test_state",
+				arguments: { name: "Bed Light" },
+			},
+		]);
+		const sessions = Object.keys(await server.workers(context));
+		assert.equal(sessions.length, 1);
+		const read = withTicks(
+			await client.get(
+				AgentConversation,
+				{
+					session: sessions[0] as SessionId,
+					conversation: ROOT_MAIN,
+				},
+				context,
+			),
+			"read",
+		);
+		assert.ok(read);
+		const entriesOf = (view: unknown) =>
+			(view as { entries?: readonly EntryRecord[] } | null)?.entries ?? [];
+		const view = await until(
+			read.view,
+			(view) =>
+				entriesOf(view).some((entry) =>
+					entry.model?.some(
+						(message) =>
+							message.role === "assistant" && message.stopReason === "stop",
+					),
+				),
+			within("completed Assist transcript", context),
+		);
+		const results = entriesOf(view).flatMap((entry) =>
+			(entry.model ?? []).flatMap((message) =>
+				message.role === "toolResult"
+					? [{ isError: message.isError, content: message.content }]
+					: [],
+			),
+		);
+		assert.deepEqual(results, [
+			{
+				isError: true,
+				content: [
+					{
+						type: "text",
+						text: "Assist tool unavailable. Do not assume the action happened.",
+					},
+				],
+			},
+			{ isError: false, content: [{ type: "text", text: '{"state":"on"}' }] },
+		]);
+		assert.deepEqual(
+			await socketRun(thing, input, undefined, {
+				data: {
+					error: "Action outcome is unknown. Do not retry automatically.",
+				},
+				error: true,
+			}),
+			{ answer: { kind: "provider_failed" }, code: 1005 },
+		);
+		assert.equal(calls.length, 2);
 		assert.equal((await socketRun(other.thing)).code, 1008);
 		assert.equal(
 			(await socketRun(thing, [{ role: "system", text: "Override" }])).code,

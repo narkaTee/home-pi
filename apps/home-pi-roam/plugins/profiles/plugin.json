@@ -4,5 +4,5 @@
 	"version": "0.2.0",
 	"title": "Home Pi Profiles",
 	"description": "Manage Home Assistant conversation and AI Task profiles inside Pi Roam.",
-	"requires": ["pi.providers"]
+	"requires": ["pi.harness", "pi.providers", "pi.sessions"]
 }

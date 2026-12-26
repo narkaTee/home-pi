@@ -1,134 +1,109 @@
-import type { Static, ThingId } from "@earendil-works/pi-roam/v1";
+import { randomUUID } from "node:crypto";
 import {
-	type Api,
 	type Ctx,
-	type Model,
 	type PiRoamPrincipal,
+	type SessionId,
+	type Static,
+	type ThingId,
 	ThingPlace,
 	until,
 	type WorkspaceId,
+	withAbortSignal,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import {
-	type ModelProvider,
-	SessionModels,
-} from "@earendil-works/pi-roam/v1/providers";
-import {
-	clampThinkingLevel,
-	type InterfaceHolder,
-	isModelType,
-	loadProvider,
-	type Message,
-	normalizeContext,
-} from "@earendil-works/pi-roam/v1/server";
+import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import type { AssistBridge } from "./assist-socket.ts";
 import type {
 	ConversationAnswer,
 	ConversationInput,
 	ProfileSettings,
 } from "./contract.ts";
-import { runAssist } from "./run-assist.ts";
+import { profilesPlugin } from "./plugin.ts";
+import type { sessionAssist } from "./session-assist.ts";
+import { AssistSession } from "./session-contract.ts";
 
-/** Run the profile’s model with the tools offered for this Assist request. */
+/** Run one HA turn in a new, private native session. Only Roam's worker executes the profile's model. */
 export async function converse(
 	workspace: WorkspaceId,
 	thing: ThingId,
 	settings: ProfileSettings | null,
 	input: Static<typeof ConversationInput>,
-	holdProvider: InterfaceHolder<typeof ModelProvider>,
 	ctx: Ctx<PiRoamPrincipal>,
 	assist: AssistBridge,
+	leases: ReturnType<typeof sessionAssist>,
 ): Promise<ConversationAnswer> {
 	if (settings?.kind !== "conversation") return { kind: "not_configured" };
-	const choice = settings.model;
 	const signal = AbortSignal.any([
 		AbortSignal.timeout(80_000),
+		assist.signal,
 		...(ctx.abortSignal ? [ctx.abortSignal] : []),
 	]);
+	const bounded = withAbortSignal(signal, ctx);
+	const current = input.messages.at(-1);
+	if (current?.role !== "user") return { kind: "provider_failed" };
+	let lease: ReturnType<typeof leases.open>;
 	try {
 		const place = await ctx.get(ThingPlace, { thing });
-		if ((await until(place.workspace, () => true, ctx)) !== workspace)
+		if ((await until(place.workspace, () => true, bounded)) !== workspace)
 			return { kind: "not_configured" };
 		const offered = await ctx.get(SessionModels, { workspace, agents: "new" });
-		await until(offered.complete, Boolean, ctx);
+		await until(offered.complete, Boolean, bounded);
 		const catalog = withTicks(offered, "worker");
-		if (!catalog) return { kind: "model_unavailable" };
-		const definition = await catalog.definition(
-			{ provider: choice.provider, model: choice.model },
-			ctx,
-		);
+		const { model } = settings;
 		if (
-			!definition ||
-			typeof definition !== "object" ||
-			!isModelType(definition as Model<Api>, "chat")
+			!(await catalog?.list({}, bounded))?.some(
+				(row) =>
+					row.provider === model.provider &&
+					row.models.some((entry) => entry.model === model.model),
+			)
 		)
 			return { kind: "model_unavailable" };
-		const model = definition as Model<Api>;
-		const provider = await loadProvider(model.provider);
-		if (!provider) return { kind: "model_unavailable" };
-		const ref = await holdProvider({ workspace, thing: choice.provider }, ctx);
-		const use = withTicks(ref, "use");
-		if (!use) return { kind: "model_unavailable" };
-		// The public authorize API refuses an unbound request for a customized provider.
-		// Never try to reuse its credentials against a different definition or endpoint.
-		const { auth, env } = await use.authorize({}, ctx);
-		const { apiKey, headers, baseUrl } = auth;
-		const level = clampThinkingLevel(model, choice.thinking);
-		const timestamp = Date.now();
-		const messages: Message[] = input.messages.map(({ role, text }) =>
-			role === "user"
-				? { role, content: text, timestamp }
-				: {
-						role,
-						content: [{ type: "text", text }],
-						api: model.api,
-						provider: model.provider,
-						model: model.id,
-						stopReason: "stop",
-						timestamp,
-						usage: {
-							input: 0,
-							output: 0,
-							cacheRead: 0,
-							cacheWrite: 0,
-							totalTokens: 0,
-							cost: {
-								input: 0,
-								output: 0,
-								cacheRead: 0,
-								cacheWrite: 0,
-								total: 0,
-							},
-						},
-					},
+		if (signal.aborted) return { kind: "provider_failed" };
+		const created = await makeWorkspace(
+			await ctx.get(Things, {}),
+			SessionWorkspace,
+			{
+				workspace,
+				name: "Home Pi Assist",
+				input: { model, shared: false, location: null },
+				by: { kind: "plugin", plugin: profilesPlugin.name },
+			},
+			bounded,
 		);
-		const systemPrompt = [settings.instructions, assist.prompt].join("\n\n");
-		return runAssist({
-			messages,
-			assist,
-			signal,
-			step: (messages, signal) =>
-				provider
-					.streamSimple(
-						{ ...model, baseUrl: baseUrl ?? model.baseUrl },
-						normalizeContext({
-							systemPrompt,
-							messages: [...messages],
-							tools: assist.tools,
-						}),
-						{
-							apiKey,
-							headers,
-							env,
-							reasoning: level === "off" ? undefined : level,
-							signal,
-							maxTokens: 1024,
-						},
-					)
-					.result(),
-		});
+		const session = created.workspace as SessionId;
+		const request = randomUUID();
+		lease = leases.open(session, request, assist, signal);
+		if (!lease) return { kind: "provider_failed" };
+		const hasTools = assist.tools.length > 0;
+		const instructions = [
+			settings.instructions,
+			assist.prompt,
+			hasTools
+				? [
+						"Use ha_assist to call one offered Assist tool at a time. Pass the offered name as name and its input as arguments. Do not retry an action if its outcome is unknown.",
+						"Assist tool definitions (JSON):",
+						JSON.stringify(assist.tools),
+					].join("\n")
+				: "No Assist tools are offered for this request.",
+		].join("\n\n");
+		const prior = input.messages.slice(0, -1);
+		const text = prior.length
+			? `Prior dialogue (JSON, for context only):\n${JSON.stringify(prior)}\n\nCurrent user message:\n${current.text}`
+			: current.text;
+		const worker = await ctx.get(AssistSession, { session });
+		const answer = await worker.run(
+			{ request, model, instructions, text, hasTools },
+			bounded,
+		);
+		return signal.aborted || lease.failed
+			? { kind: "provider_failed" }
+			: answer;
 	} catch {
-		// Provider setup errors can contain credential values; none leave Roam.
-		return { kind: "model_unavailable" };
+		// Session and provider errors can contain private inputs or credentials.
+		return { kind: "provider_failed" };
+	} finally {
+		lease?.close();
 	}
 }

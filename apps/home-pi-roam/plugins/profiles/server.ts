@@ -1,6 +1,9 @@
 import {
+	allow,
 	checkValue,
+	constant,
 	defineFacet,
+	deny,
 	int,
 	invalid,
 	isChordError,
@@ -11,15 +14,11 @@ import {
 	WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import {
-	ModelProvider,
-	SessionModels,
-} from "@earendil-works/pi-roam/v1/providers";
+import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import {
 	Http,
 	type HttpRoute,
 	ServerRuntime,
-	thingAs,
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
@@ -37,6 +36,8 @@ import {
 import { converse } from "./converse.ts";
 import { messages } from "./messages.ts";
 import { profilesPlugin } from "./plugin.ts";
+import { sessionAssist } from "./session-assist.ts";
+import { AssistDispatch } from "./session-contract.ts";
 
 const Settings = profilesPlugin.thingValue(Profile, "settings", {
 	version: 1,
@@ -106,9 +107,39 @@ const RunAssist = profilesPlugin.local("assist-run", {
 export default defineFacet((host, self) => {
 	let nextRun = 0;
 	const bridges = new Map<number, AssistBridge>();
+	const leases = sessionAssist();
+	const activePairings = new Set<string>();
+	const emptySignal = new AbortController().signal;
+	host.serve(
+		AssistDispatch,
+		({ session }) => ({
+			call: async ({ request, ...input }, ctx) => {
+				const result = await leases.call(
+					session,
+					request,
+					input,
+					ctx.abortSignal ?? emptySignal,
+				);
+				return result.kind === "result"
+					? {
+							kind: "result",
+							text: JSON.stringify(result.data),
+							error: result.error,
+						}
+					: result;
+			},
+		}),
+		{
+			admit: ({ session }, principal) =>
+				constant(
+					principal.kind === "worker" && principal.session === session
+						? allow({})
+						: deny("matching worker only"),
+				),
+		},
+	);
 	host.serve(RunAssist, (_params, self) => {
 		const runtime = self.registry(ServerRuntime);
-		const holdProvider = thingAs(self, ModelProvider);
 		return {
 			run: ({ workspace, thing, input, id }, ctx) =>
 				runtime.value.host.root(async (root) => {
@@ -125,9 +156,9 @@ export default defineFacet((host, self) => {
 						thing,
 						settings,
 						input,
-						holdProvider,
 						root,
 						bridge,
+						leases,
 					);
 				}, ctx),
 		};
@@ -171,6 +202,10 @@ export default defineFacet((host, self) => {
 				return assistSocket(socket, lifetime, async (input, bridge) => {
 					if ((await checkAccess()).kind !== "conversation")
 						return { kind: "not_configured" };
+					const pairing = `${target.workspace}/${target.thing}/${principal.signIn}`;
+					if (bridge.signal.aborted || activePairings.has(pairing))
+						return { kind: "provider_failed" };
+					activePairings.add(pairing);
 					const id = ++nextRun;
 					bridges.set(id, {
 						...bridge,
@@ -187,6 +222,7 @@ export default defineFacet((host, self) => {
 						);
 					} finally {
 						bridges.delete(id);
+						activePairings.delete(pairing);
 					}
 				});
 			},
