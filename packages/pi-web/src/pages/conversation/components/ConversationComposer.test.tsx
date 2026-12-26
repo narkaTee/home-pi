@@ -27,6 +27,7 @@ function setup(
 			onRemoveImage={vi.fn()}
 			onDelete={vi.fn()}
 			onGenerate={onGenerate}
+			onNewImage={vi.fn()}
 			onSend={onSend}
 			onStop={onStop}
 			{...overrides}

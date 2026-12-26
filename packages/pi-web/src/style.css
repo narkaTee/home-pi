@@ -23,6 +23,9 @@
 *::after {
 	box-sizing: border-box;
 }
+html {
+	scrollbar-gutter: stable;
+}
 body {
 	margin: 0;
 	background: var(--background);
@@ -206,6 +209,34 @@ h3 {
 }
 .list-heading h3 {
 	font-size: 1.05rem;
+}
+.session-sidebar {
+	padding: 0;
+}
+.session-sidebar-heading,
+.session-sidebar-body {
+	padding: 16px;
+}
+.session-sidebar-heading {
+	border-bottom: 1px solid var(--border);
+}
+.session-start {
+	gap: 6px;
+}
+.session-start svg {
+	width: 16px;
+	height: 16px;
+	flex: none;
+}
+.session-start-label {
+	display: grid;
+	white-space: nowrap;
+}
+.session-start-label > span {
+	grid-area: 1 / 1;
+}
+.session-start-sizer {
+	visibility: hidden;
 }
 .profile-list {
 	list-style: none;
@@ -395,9 +426,6 @@ button:disabled {
 }
 .editor-heading .editor-modes {
 	margin: 0;
-}
-.list-heading + label {
-	margin-top: 12px;
 }
 .sidebar select {
 	margin-bottom: 0;

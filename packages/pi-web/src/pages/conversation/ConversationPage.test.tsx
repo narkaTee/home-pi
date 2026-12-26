@@ -7,7 +7,10 @@ cleanUpWebTests();
 
 test("opens a watched session in another profile and renders the reply to its prompt", async () => {
 	const { sockets } = renderApp();
-	await screen.findByRole("button", { name: "New session" });
+	await waitFor(() =>
+		expect(screen.getByRole("button", { name: "New session" })).toBeEnabled(),
+	);
+	await screen.findByRole("option", { name: "Test profile" });
 	fireEvent.change(screen.getByLabelText("Profile"), {
 		target: { value: "test" },
 	});
@@ -51,6 +54,7 @@ test("generates an image and opens its read-only history without starting a chat
 		},
 	});
 	await screen.findByRole("button", { name: "New session" });
+	await screen.findByRole("option", { name: "Test profile" });
 	fireEvent.change(screen.getByLabelText("Profile"), {
 		target: { value: "test" },
 	});
@@ -82,6 +86,16 @@ test("generates an image and opens its read-only history without starting a chat
 			text: "Draw an apple",
 		}),
 	]);
+
+	expect(screen.getByRole("button", { name: "New image" })).toBeDisabled();
+	const backToPrompt = screen.getByRole("button", {
+		name: "Back to image prompt",
+	});
+	await waitFor(() => expect(backToPrompt).toBeEnabled());
+	fireEvent.click(backToPrompt);
+	expect(
+		await screen.findByLabelText("Image instructions"),
+	).toBeInTheDocument();
 
 	// The selected profile is still image-capable, but this saved session is chat.
 	sockets[0].event("session_created", "test", "chat-history");

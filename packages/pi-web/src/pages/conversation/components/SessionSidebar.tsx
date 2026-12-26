@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { For } from "solid-js";
 import type { Profile } from "../../../api";
 import type { SessionSummary } from "../../../session-client";
 
@@ -9,6 +9,7 @@ export default function SessionSidebar(props: {
 	selectedSession?: string;
 	connected: boolean;
 	working: boolean;
+	readOnly: boolean;
 	chatEnabled: boolean;
 	imageEnabled: boolean;
 	onChangeProfile: (id: string) => void;
@@ -16,64 +17,79 @@ export default function SessionSidebar(props: {
 	onNewImage: () => void;
 	onOpen: (id: string) => void;
 }) {
+	const canStart = () =>
+		props.connected &&
+		!props.working &&
+		!props.readOnly &&
+		(props.imageEnabled ? Boolean(props.selectedSession) : props.chatEnabled);
 	return (
-		<aside class="panel sidebar" aria-label="Sessions">
-			<div class="list-heading">
+		<aside class="panel sidebar session-sidebar" aria-label="Sessions">
+			<header class="list-heading session-sidebar-heading">
 				<h3>Sessions</h3>
-				<Show when={props.chatEnabled}>
-					<button
-						type="button"
-						class="secondary"
-						disabled={!props.connected || props.working}
-						onClick={props.onCreate}
+				<button
+					type="button"
+					class="secondary session-start"
+					disabled={!canStart()}
+					onClick={() => {
+						if (canStart())
+							void (props.imageEnabled ? props.onNewImage() : props.onCreate());
+					}}
+				>
+					<svg
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.65"
+						stroke-linecap="round"
+						aria-hidden="true"
 					>
-						New session
-					</button>
-				</Show>
-				<Show when={props.imageEnabled && props.selectedSession}>
-					<button
-						type="button"
-						class="secondary"
-						disabled={!props.connected || props.working}
-						onClick={props.onNewImage}
-					>
-						New image
-					</button>
-				</Show>
+						<path d="M12 5v14M5 12h14" />
+					</svg>
+					<span class="session-start-label">
+						<span>{props.imageEnabled ? "New image" : "New session"}</span>
+						<span class="session-start-sizer" aria-hidden="true">
+							New session
+						</span>
+					</span>
+				</button>
+			</header>
+			<div class="session-sidebar-body">
+				<label for="prompt-profile">Profile</label>
+				<select
+					id="prompt-profile"
+					value={props.profile}
+					disabled={!props.connected || props.working}
+					onChange={(event) =>
+						void props.onChangeProfile(event.currentTarget.value)
+					}
+				>
+					<For each={props.profiles}>
+						{(profile) => <option value={profile.id}>{profile.name}</option>}
+					</For>
+				</select>
+				<ul class="profile-list">
+					<For each={props.sessions} fallback={<li>No sessions</li>}>
+						{(item) => (
+							<li>
+								<button
+									type="button"
+									class="profile-item"
+									aria-current={
+										props.selectedSession === item.sessionId
+											? "true"
+											: undefined
+									}
+									disabled={!props.connected || props.working}
+									onClick={() => void props.onOpen(item.sessionId)}
+								>
+									{item.name || item.sessionId}
+									{item.busy ? " (running)" : ""}
+								</button>
+							</li>
+						)}
+					</For>
+				</ul>
 			</div>
-			<label for="prompt-profile">Profile</label>
-			<select
-				id="prompt-profile"
-				value={props.profile}
-				disabled={!props.connected || props.working}
-				onChange={(event) =>
-					void props.onChangeProfile(event.currentTarget.value)
-				}
-			>
-				<For each={props.profiles}>
-					{(profile) => <option value={profile.id}>{profile.name}</option>}
-				</For>
-			</select>
-			<ul class="profile-list">
-				<For each={props.sessions} fallback={<li>No sessions</li>}>
-					{(item) => (
-						<li>
-							<button
-								type="button"
-								class="profile-item"
-								aria-current={
-									props.selectedSession === item.sessionId ? "true" : undefined
-								}
-								disabled={!props.connected || props.working}
-								onClick={() => void props.onOpen(item.sessionId)}
-							>
-								{item.name || item.sessionId}
-								{item.busy ? " (running)" : ""}
-							</button>
-						</li>
-					)}
-				</For>
-			</ul>
 		</aside>
 	);
 }

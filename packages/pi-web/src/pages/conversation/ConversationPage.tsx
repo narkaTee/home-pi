@@ -102,6 +102,7 @@ export default function ConversationPage() {
 					selectedSession={state.session()}
 					connected={connected()}
 					working={state.working()}
+					readOnly={state.readOnly()}
 					chatEnabled={state.chatEnabled()}
 					imageEnabled={state.imageEnabled()}
 					onChangeProfile={state.changeProfile}
@@ -169,6 +170,7 @@ export default function ConversationPage() {
 						onAddImages={state.addImages}
 						onRemoveImage={state.removeImage}
 						onGenerate={state.generateImage}
+						onNewImage={state.newImage}
 						onSend={state.send}
 						onStop={state.abort}
 						onDelete={state.remove}

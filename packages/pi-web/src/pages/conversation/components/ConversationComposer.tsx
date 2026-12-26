@@ -17,6 +17,7 @@ export default function ConversationComposer(props: {
 	onAddImages: (files: File[]) => void;
 	onRemoveImage: (index: number) => void;
 	onGenerate: () => void;
+	onNewImage: () => void;
 	onSend: () => void;
 	onStop: () => void;
 	onDelete: () => void;
@@ -73,6 +74,16 @@ export default function ConversationComposer(props: {
 							</div>
 						</Show>
 						<div class="panel-actions actions">
+							<Show when={props.readOnly && props.imageEnabled}>
+								<button
+									type="button"
+									class="secondary"
+									disabled={!props.connected || props.working || props.busy}
+									onClick={props.onNewImage}
+								>
+									Back to image prompt
+								</button>
+							</Show>
 							<DeleteSessionButton />
 						</div>
 					</>

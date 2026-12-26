@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
+import { createSignal, flush } from "solid-js";
 import { afterEach, expect, test, vi } from "vitest";
 import SessionSidebar from "./SessionSidebar";
 
@@ -28,6 +29,7 @@ function setup(overrides: Partial<Parameters<typeof SessionSidebar>[0]> = {}) {
 			selectedSession="active"
 			connected
 			working={false}
+			readOnly={false}
 			chatEnabled
 			imageEnabled={false}
 			onChangeProfile={onChangeProfile}
@@ -77,4 +79,44 @@ test.for([
 	expect(screen.getByLabelText("Profile")).toBeDisabled();
 	expect(screen.getByRole("button", { name: "other" })).toBeDisabled();
 	expect(screen.getByRole("button", { name: "New session" })).toBeDisabled();
+});
+
+test("keeps one action above the profile picker while capabilities change", () => {
+	const [mode, setMode] = createSignal<"chat" | "loading" | "image">("chat");
+	const { onNewImage } = setup({
+		get chatEnabled() {
+			return mode() === "chat";
+		},
+		get imageEnabled() {
+			return mode() === "image";
+		},
+	});
+	const button = screen.getByRole("button", { name: "New session" });
+	const profile = screen.getByLabelText("Profile");
+	expect(
+		button.compareDocumentPosition(profile) & Node.DOCUMENT_POSITION_FOLLOWING,
+	).toBeTruthy();
+	setMode("loading");
+	flush();
+	expect(screen.getByRole("button", { name: "New session" })).toBe(button);
+	expect(button).toBeDisabled();
+	setMode("image");
+	flush();
+	expect(screen.getByRole("button", { name: "New image" })).toBe(button);
+	expect(button).toBeEnabled();
+	fireEvent.click(button);
+	expect(onNewImage).toHaveBeenCalledOnce();
+});
+
+test("disables the action in read-only history without hiding it", () => {
+	const { onNewImage } = setup({
+		readOnly: true,
+		chatEnabled: false,
+		imageEnabled: true,
+	});
+	const button = screen.getByRole("button", { name: "New image" });
+	expect(button).toBeDisabled();
+	expect(button).toBeVisible();
+	fireEvent.click(button);
+	expect(onNewImage).not.toHaveBeenCalled();
 });
