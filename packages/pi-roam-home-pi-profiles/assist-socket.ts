@@ -21,9 +21,25 @@ export type AssistBridge = {
 	) => Promise<{ data: object; error: boolean }>;
 };
 
+type AssistMessage = { toString(): string; byteLength?: number };
+type AssistSocketEvents = {
+	message: (data: AssistMessage, binary: boolean) => void;
+	close: () => void;
+	error: () => void;
+};
+type AssistSocket = Pick<
+	WebSocketHandle,
+	"OPEN" | "readyState" | "send" | "close"
+> & {
+	[method in "on" | "once" | "off"]: <Event extends keyof AssistSocketEvents>(
+		event: Event,
+		listener: AssistSocketEvents[Event],
+	) => void;
+};
+
 /** One run per socket. Only one frame is expected at a time. */
 export async function assistSocket(
-	socket: WebSocketHandle,
+	socket: AssistSocket,
 	signal: AbortSignal,
 	run: (
 		input: Static<typeof ConversationInput>,
@@ -46,10 +62,7 @@ export async function assistSocket(
 		if (socket.readyState === socket.OPEN)
 			socket.close(1008, "Assist request expired");
 	};
-	const onMessage = (
-		data: { toString(): string; byteLength?: number },
-		binary: boolean,
-	) => {
+	const onMessage = (data: AssistMessage, binary: boolean) => {
 		if (!receive || binary || (data.byteLength ?? 0) > MAX_ASSIST_FRAME_BYTES) {
 			socket.close(1008, "Unexpected Assist frame");
 			cancel();

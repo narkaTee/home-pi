@@ -22,6 +22,7 @@
 	"scripts": {
 		"generate": "node generate.mjs",
 		"check": "node generate.mjs --check",
+		"pretest": "npm run check",
 		"test": "node --test test/*.test.mjs"
 	},
 	"devDependencies": {

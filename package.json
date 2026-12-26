@@ -19,7 +19,7 @@
 		"lint:python": "uv run --locked ruff check --fix && uv run --locked ruff format",
 		"check:biome": "biome check --write --error-on-warnings .",
 		"check:types": "npm run build",
-		"check": "npm run check:biome && npm run check:types && npm run check -w @home-pi/protocol",
+		"check": "npm run check:biome && npm run check:types && npm run check -w @home-pi/protocol && npm run check -w home-pi-profiles",
 		"test:dev": "vitest run"
 	},
 	"devDependencies": {
