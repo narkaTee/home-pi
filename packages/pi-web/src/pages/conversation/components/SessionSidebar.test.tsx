@@ -81,7 +81,7 @@ test.for([
 	expect(screen.getByRole("button", { name: "New session" })).toBeDisabled();
 });
 
-test("keeps one action above the profile picker while capabilities change", () => {
+test("keeps one New action between the profile picker and session list", () => {
 	const [mode, setMode] = createSignal<"chat" | "loading" | "image">("chat");
 	const { onNewImage } = setup({
 		get chatEnabled() {
@@ -93,9 +93,18 @@ test("keeps one action above the profile picker while capabilities change", () =
 	});
 	const button = screen.getByRole("button", { name: "New session" });
 	const profile = screen.getByLabelText("Profile");
-	expect(
-		button.compareDocumentPosition(profile) & Node.DOCUMENT_POSITION_FOLLOWING,
-	).toBeTruthy();
+	const heading = screen.getByRole("heading", { name: "Sessions" });
+	const sessions = screen.getByRole("list");
+	for (const [before, after] of [
+		[profile, heading],
+		[heading, button],
+		[button, sessions],
+	]) {
+		expect(
+			before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+	}
+	expect(button).toHaveTextContent(/^New$/);
 	setMode("loading");
 	flush();
 	expect(screen.getByRole("button", { name: "New session" })).toBe(button);
@@ -103,6 +112,7 @@ test("keeps one action above the profile picker while capabilities change", () =
 	setMode("image");
 	flush();
 	expect(screen.getByRole("button", { name: "New image" })).toBe(button);
+	expect(button).toHaveTextContent(/^New$/);
 	expect(button).toBeEnabled();
 	fireEvent.click(button);
 	expect(onNewImage).toHaveBeenCalledOnce();

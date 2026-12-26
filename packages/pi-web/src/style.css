@@ -213,31 +213,36 @@ h3 {
 .session-sidebar {
 	padding: 0;
 }
-.session-sidebar-heading,
+.session-sidebar-profile,
 .session-sidebar-body {
+	display: grid;
+	gap: 12px;
 	padding: 16px;
 }
-.session-sidebar-heading {
+.session-sidebar-profile {
+	gap: 6px;
 	border-bottom: 1px solid var(--border);
 }
+.session-sidebar-body h2 {
+	font-size: 1.05rem;
+}
 .session-start {
-	gap: 6px;
+	width: 100%;
+	justify-content: flex-start;
+	gap: 12px;
+	border-color: var(--border);
+	border-radius: var(--radius);
+	background: transparent;
+	color: var(--muted);
+	font-weight: 550;
+}
+.session-start:disabled {
+	opacity: 0.65;
 }
 .session-start svg {
 	width: 16px;
 	height: 16px;
 	flex: none;
-}
-.session-start-label {
-	display: grid;
-	white-space: nowrap;
-}
-.session-start-label > span {
-	grid-area: 1 / 1;
-	opacity: 0;
-}
-.session-start-label > [data-active] {
-	opacity: 1;
 }
 .profile-list {
 	list-style: none;
@@ -245,6 +250,9 @@ h3 {
 	margin: 12px 0 0;
 	display: grid;
 	gap: 6px;
+}
+.session-sidebar-body .profile-list {
+	margin-top: 0;
 }
 .profile-item {
 	display: block;
@@ -387,16 +395,18 @@ button:disabled {
 	.session-start {
 		transition:
 			opacity 160ms ease,
-			border-color 160ms ease;
+			border-color 160ms ease,
+			background-color 160ms ease;
 	}
 	.session-start:disabled {
-		transition-delay: 120ms, 0ms;
-	}
-	.session-start-label > span {
-		transition: opacity 140ms ease;
+		transition-delay: 120ms, 0ms, 0ms;
 	}
 }
 @media (hover: hover) {
+	.session-start:not(:disabled):hover {
+		background: var(--raised);
+		color: var(--text);
+	}
 	button:not(:disabled):hover,
 	.button-link:hover,
 	.nav-link:hover {

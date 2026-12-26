@@ -24,12 +24,30 @@ export default function SessionSidebar(props: {
 		!props.readOnly &&
 		(props.imageEnabled ? Boolean(props.selectedSession) : props.chatEnabled);
 	return (
-		<aside class="panel sidebar session-sidebar" aria-label="Sessions">
-			<header class="list-heading session-sidebar-heading">
-				<h3>Sessions</h3>
+		<aside
+			class="panel sidebar session-sidebar"
+			aria-labelledby="sessions-heading"
+		>
+			<div class="session-sidebar-profile">
+				<label for="prompt-profile">Profile</label>
+				<select
+					id="prompt-profile"
+					value={props.profile}
+					disabled={!props.connected || props.working}
+					onChange={(event) =>
+						void props.onChangeProfile(event.currentTarget.value)
+					}
+				>
+					<For each={props.profiles}>
+						{(profile) => <option value={profile.id}>{profile.name}</option>}
+					</For>
+				</select>
+			</div>
+			<div class="session-sidebar-body">
+				<h2 id="sessions-heading">Sessions</h2>
 				<button
 					type="button"
-					class="secondary session-start"
+					class="session-start"
 					aria-label={startLabel()}
 					disabled={!canStart()}
 					onClick={() => {
@@ -47,30 +65,8 @@ export default function SessionSidebar(props: {
 					>
 						<path d="M12 5v14M5 12h14" />
 					</svg>
-					<span class="session-start-label" aria-hidden="true">
-						<span data-active={props.imageEnabled ? undefined : ""}>
-							New session
-						</span>
-						<span data-active={props.imageEnabled ? "" : undefined}>
-							New image
-						</span>
-					</span>
+					<span aria-hidden="true">New</span>
 				</button>
-			</header>
-			<div class="session-sidebar-body">
-				<label for="prompt-profile">Profile</label>
-				<select
-					id="prompt-profile"
-					value={props.profile}
-					disabled={!props.connected || props.working}
-					onChange={(event) =>
-						void props.onChangeProfile(event.currentTarget.value)
-					}
-				>
-					<For each={props.profiles}>
-						{(profile) => <option value={profile.id}>{profile.name}</option>}
-					</For>
-				</select>
 				<ul class="profile-list">
 					<For each={props.sessions} fallback={<li>No sessions</li>}>
 						{(item) => (
