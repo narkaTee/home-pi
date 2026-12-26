@@ -6,10 +6,18 @@
 	"exports": {
 		"./contract": "./contract.ts"
 	},
+	"scripts": {
+		"format": "biome check --write .",
+		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\""
+	},
 	"peerDependencies": {
 		"@earendil-works/pi-roam": "1.11.0"
 	},
 	"devDependencies": {
-		"@earendil-works/pi-roam": "1.11.0"
+		"@biomejs/biome": "2.6.9",
+		"@earendil-works/pi-roam": "1.11.0",
+		"@types/node": "^26.6.6",
+		"typescript": "^7.0.2"
 	}
 }

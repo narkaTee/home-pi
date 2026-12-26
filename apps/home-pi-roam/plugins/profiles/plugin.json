@@ -1,6 +1,6 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-	"name": "home-pi.profiles",
+	"name": "homepi.profiles",
 	"version": "0.2.0",
 	"title": "Home Pi Profiles",
 	"description": "Manage Home Assistant conversation and AI Task profiles inside Pi Roam.",
