@@ -24,11 +24,11 @@ export default function Prompt(
 				props.onSend();
 			}}
 		>
-			<label for="prompt">Prompt</label>
+			<label for="prompt">Message</label>
 			<textarea
 				id="prompt"
 				rows={4}
-				placeholder="Ask a question"
+				placeholder="Write a message…"
 				required
 				value={props.value}
 				onInput={(event) => props.onInput(event.currentTarget.value)}
@@ -54,9 +54,14 @@ export default function Prompt(
 				</Show>
 				<button
 					type="submit"
-					disabled={props.busy || props.working || !props.connected}
+					disabled={
+						props.busy ||
+						props.working ||
+						!props.connected ||
+						!props.value.trim()
+					}
 				>
-					Send
+					Send message
 				</button>
 			</ImageAttachments>
 		</form>

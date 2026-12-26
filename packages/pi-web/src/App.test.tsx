@@ -28,14 +28,17 @@ test("keeps the selected session and draft across routes on one connection", asy
 	const { sockets } = renderApp();
 	const button = await screen.findByRole("button", { name: "New session" });
 	await waitFor(() => expect(button).toBeEnabled());
-	fireEvent.click(button);
-	const prompt = await screen.findByLabelText("Prompt");
+	sockets[0].event("session_created", "default", "existing");
+	fireEvent.click(await screen.findByRole("button", { name: "existing" }));
+	await screen.findByText("Saved history");
+	const prompt = await screen.findByLabelText("Message");
 	fireEvent.input(prompt, { target: { value: "Draft" } });
 	flush();
 	fireEvent.click(await screen.findByRole("link", { name: "Settings" }));
 	await screen.findByLabelText("Name");
 	fireEvent.click(screen.getByRole("link", { name: "Conversation" }));
-	expect(await screen.findByLabelText("Prompt")).toHaveValue("Draft");
+	expect(await screen.findByLabelText("Message")).toHaveValue("Draft");
+	expect(screen.getByText("Saved history")).toBeInTheDocument();
 	expect(sockets).toHaveLength(1);
 });
 

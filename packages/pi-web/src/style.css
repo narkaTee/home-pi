@@ -708,14 +708,32 @@ summary.activity-row::-webkit-details-marker {
 	align-items: center;
 	flex-wrap: wrap;
 }
-.conversation-empty {
-	min-height: 15rem;
+.composer-start {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 24px var(--panel-padding) 0;
+}
+.composer-start-icon {
 	display: grid;
-	align-content: center;
-	justify-items: center;
-	gap: 8px;
-	padding: var(--panel-padding);
-	text-align: center;
+	place-items: center;
+	flex: none;
+	width: 36px;
+	height: 36px;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--radius);
+	background: var(--accent-wash);
+	color: var(--accent);
+}
+.composer-start-icon svg {
+	width: 18px;
+	height: 18px;
+}
+.composer-start + .composer {
+	border-top: 0;
+}
+.composer-start + .composer textarea {
+	min-height: 104px;
 }
 pre {
 	max-height: 30rem;

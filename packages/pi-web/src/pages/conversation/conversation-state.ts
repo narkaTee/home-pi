@@ -89,7 +89,9 @@ export function createConversationState() {
 			selected?.status === "ready" &&
 			(selected.capabilities.generateImage
 				? selected.capabilities.imageInput
-				: sessionImageInput())
+				: session()
+					? sessionImageInput()
+					: selected.capabilities.imageInput)
 		);
 	};
 	const [operationStatus, setOperationStatus] =
@@ -104,8 +106,8 @@ export function createConversationState() {
 	let aborting = false;
 	let generation = 0;
 
-	function select(id?: string, kind?: Snapshot["kind"]) {
-		if (sessionId !== id) setImages([]);
+	function select(id?: string, kind?: Snapshot["kind"], keepDraft = false) {
+		if (sessionId !== id && !keepDraft) setImages([]);
 		sessionId = id;
 		setSession(id);
 		setSessionKind(id === undefined ? undefined : (kind ?? "chat"));
@@ -124,13 +126,17 @@ export function createConversationState() {
 		);
 		if (client === socket) setSessions(snapshot.sessions);
 	}
-	async function attach(socket: NonNullable<typeof client>, id: string) {
+	async function attach(
+		socket: NonNullable<typeof client>,
+		id: string,
+		keepDraft = false,
+	) {
 		const snapshot = await socket.request<Snapshot>("attach", {
 			profileId,
 			sessionId: id,
 		});
 		if (client !== socket) return;
-		select(id, snapshot.kind);
+		select(id, snapshot.kind, keepDraft);
 		setSessionImageInput(snapshot.imageInput === true);
 		setMessages(snapshot.messages);
 		setBusy(snapshot.busy);
@@ -353,19 +359,15 @@ export function createConversationState() {
 				select();
 			}
 			await attach(socket, id);
+			setDraft("");
 		});
 	}
-	function create() {
-		if (!chatEnabled()) return;
+	function startDraft() {
+		if ((!chatEnabled() && !imageEnabled()) || !sessionId) return;
 		return perform(async (socket) => {
-			const target = await socket.request<SessionTarget>("create", {
-				profileId,
-			});
-			if (sessionId) {
-				await socket.request("detach", { profileId, sessionId });
-				select();
-			}
-			await attach(socket, target.sessionId);
+			await socket.request("detach", { profileId, sessionId });
+			select();
+			setDraft("");
 		});
 	}
 	function addImages(files: File[]) {
@@ -373,7 +375,7 @@ export function createConversationState() {
 			!files.length ||
 			locked ||
 			!imageInput() ||
-			(imageEnabled() ? !!sessionId : !sessionId || readOnly())
+			(imageEnabled() ? !!sessionId : readOnly())
 		)
 			return;
 		const next = [...images(), ...files];
@@ -401,13 +403,6 @@ export function createConversationState() {
 			? { text, images: await Promise.all(files.map(encodeImage)) }
 			: { text };
 	}
-	function newImage() {
-		if (!imageEnabled() || !sessionId) return;
-		return perform(async (socket) => {
-			await socket.request("detach", { profileId, sessionId });
-			select();
-		});
-	}
 	function generateImage() {
 		const text = draft();
 		if (!imageEnabled() || sessionId || !text.trim()) return;
@@ -433,13 +428,20 @@ export function createConversationState() {
 		});
 	}
 	function send() {
-		const id = sessionId;
 		const text = draft();
-		if (!id || !chatEnabled() || busy() || readOnly() || !text.trim()) return;
+		if (!chatEnabled() || busy() || readOnly() || !text.trim()) return;
 		const files = images();
 		return perform(async (socket) => {
-			const fields = await turnFields(text, files);
+			let id = sessionId;
 			try {
+				const fields = await turnFields(text, files);
+				if (!id) {
+					const target = await socket.request<SessionTarget>("create", {
+						profileId,
+					});
+					id = target.sessionId;
+					await attach(socket, id, true);
+				}
 				await socket.request("turn", { profileId, sessionId: id }, fields);
 			} catch (err) {
 				if (message(err) === "IMAGE_INPUT_UNSUPPORTED")
@@ -497,13 +499,12 @@ export function createConversationState() {
 		chatEnabled,
 		imageEnabled,
 		imageInput,
-		newImage,
+		startDraft,
 		generateImage,
 		operationStatus,
 		error,
 		changeProfile,
 		open,
-		create,
 		send,
 		abort,
 		remove,

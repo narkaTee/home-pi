@@ -19,11 +19,11 @@ export default function ImagePrompt(props: {
 				props.onGenerate();
 			}}
 		>
-			<label for="image-prompt">Image instructions</label>
+			<label for="image-prompt">Image prompt</label>
 			<textarea
 				id="image-prompt"
 				rows={4}
-				placeholder="Describe the image to generate"
+				placeholder="Describe the image you want to generate…"
 				required
 				value={props.value}
 				onInput={(event) => props.onInput(event.currentTarget.value)}

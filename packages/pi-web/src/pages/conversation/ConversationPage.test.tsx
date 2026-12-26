@@ -24,9 +24,11 @@ test("opens a watched session in another profile and renders the reply to its pr
 	socket.event("session_created", "test", "external-id");
 	fireEvent.click(await screen.findByRole("button", { name: "external-id" }));
 	await screen.findByText("Saved history");
-	fireEvent.input(screen.getByLabelText("Prompt"), { target: { value: "Hi" } });
+	fireEvent.input(screen.getByLabelText("Message"), {
+		target: { value: "Hi" },
+	});
 	flush();
-	fireEvent.click(screen.getByRole("button", { name: "Send" }));
+	fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 	await waitFor(() =>
 		expect(socket.commands).toContainEqual(
 			expect.objectContaining({
@@ -44,6 +46,60 @@ test("opens a watched session in another profile and renders the reply to its pr
 	expect(await screen.findByText("Hello from Pi")).toBeInTheDocument();
 });
 
+test("New opens a blank conversation and only the first Send creates a session", async () => {
+	const { sockets } = renderApp();
+	const message = await screen.findByLabelText("Message");
+	const newButton = screen.getByRole("button", { name: "New session" });
+	expect(
+		screen.getByRole("heading", { name: "Start a new conversation" }),
+	).toBeVisible();
+	fireEvent.click(newButton);
+	await waitFor(() => expect(message).toHaveFocus());
+
+	const [socket] = sockets;
+	socket.event("session_created", "default", "saved");
+	fireEvent.click(await screen.findByRole("button", { name: "saved" }));
+	await screen.findByText("Saved history");
+	await waitFor(() => expect(newButton).toBeEnabled());
+	fireEvent.input(screen.getByLabelText("Message"), {
+		target: { value: "Old draft" },
+	});
+	fireEvent.click(newButton);
+	const fresh = await screen.findByRole("heading", {
+		name: "Start a new conversation",
+	});
+	expect(fresh).toBeVisible();
+	const blankMessage = screen.getByLabelText("Message");
+	expect(blankMessage).toHaveValue("");
+	await waitFor(() => expect(blankMessage).toHaveFocus());
+	expect(socket.commands.map(({ op }) => op)).toEqual([
+		"watch",
+		"attach",
+		"detach",
+	]);
+
+	fireEvent.input(blankMessage, {
+		target: { value: "Hello from a new session" },
+	});
+	flush();
+	fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+	await waitFor(() =>
+		expect(socket.commands.at(-1)).toMatchObject({
+			op: "turn",
+			sessionId: "new-id",
+			text: "Hello from a new session",
+		}),
+	);
+	expect(socket.commands.map(({ op }) => op)).toEqual([
+		"watch",
+		"attach",
+		"detach",
+		"create",
+		"attach",
+		"turn",
+	]);
+});
+
 test("generates an image and opens its read-only history without starting a chat", async () => {
 	const { sockets } = renderApp("#/", {
 		capabilities: {
@@ -58,7 +114,7 @@ test("generates an image and opens its read-only history without starting a chat
 	fireEvent.change(screen.getByLabelText("Profile"), {
 		target: { value: "test" },
 	});
-	const instructions = await screen.findByLabelText("Image instructions");
+	const instructions = await screen.findByLabelText("Image prompt");
 	fireEvent.input(instructions, { target: { value: "Draw an apple" } });
 	flush();
 	fireEvent.click(screen.getByRole("button", { name: "Generate image" }));
@@ -87,15 +143,18 @@ test("generates an image and opens its read-only history without starting a chat
 		}),
 	]);
 
-	expect(screen.getByRole("button", { name: "New image" })).toBeDisabled();
-	const backToPrompt = screen.getByRole("button", {
-		name: "Back to image prompt",
-	});
-	await waitFor(() => expect(backToPrompt).toBeEnabled());
-	fireEvent.click(backToPrompt);
+	const newImage = screen.getByRole("button", { name: "New image" });
+	await waitFor(() => expect(newImage).toBeEnabled());
+	fireEvent.click(newImage);
+	const freshPrompt = await screen.findByLabelText("Image prompt");
 	expect(
-		await screen.findByLabelText("Image instructions"),
-	).toBeInTheDocument();
+		screen.getByRole("heading", { name: "Create a new image" }),
+	).toBeVisible();
+	expect(freshPrompt).toHaveValue("");
+	await waitFor(() => expect(freshPrompt).toHaveFocus());
+	expect(
+		sockets[0].commands.filter(({ op }) => op === "generate_image"),
+	).toHaveLength(1);
 
 	// The selected profile is still image-capable, but this saved session is chat.
 	sockets[0].event("session_created", "test", "chat-history");
@@ -135,7 +194,7 @@ test("shows capability checking on fast switches between chat and image profiles
 	await waitFor(() => expect(status).toHaveTextContent(idle));
 
 	fireEvent.change(profile, { target: { value: "image" } });
-	await screen.findByLabelText("Image instructions");
+	await screen.findByLabelText("Image prompt");
 	expect(status).toHaveTextContent(checking);
 	await waitFor(() => expect(status).toHaveTextContent(idle));
 

@@ -65,6 +65,13 @@ export default function ConversationPage() {
 	};
 	const current = () =>
 		state.sessions().find((item) => item.sessionId === state.session());
+	let content: HTMLDivElement | undefined;
+	async function startDraft() {
+		await state.startDraft();
+		if (!state.session()) content?.querySelector("textarea")?.focus();
+	}
+	const starting = () =>
+		!state.session() && (state.chatEnabled() || state.imageEnabled());
 	return (
 		<section class="page" aria-labelledby="conversation-title">
 			<header class="page-heading">
@@ -102,32 +109,28 @@ export default function ConversationPage() {
 					selectedSession={state.session()}
 					connected={connected()}
 					working={state.working()}
-					readOnly={state.readOnly()}
 					chatEnabled={state.chatEnabled()}
 					imageEnabled={state.imageEnabled()}
 					onChangeProfile={state.changeProfile}
-					onCreate={state.create}
-					onNewImage={state.newImage}
+					onStartDraft={startDraft}
 					onOpen={state.open}
 				/>
-				<div class="panel session-content">
-					<header class="panel-heading">
-						<div>
-							<h2>
-								{current()?.name ||
-									state.session() ||
-									(state.imageEnabled() ? "New image task" : "Session")}
-							</h2>
-							<p class="muted">
-								{profiles().find(({ id }) => id === state.profile())?.name}
-							</p>
-						</div>
-						<Show when={state.busy()}>
-							<span class="tag session-running" role="status">
-								{state.partial() ? "Streaming…" : "Running"}
-							</span>
-						</Show>
-					</header>
+				<div class="panel session-content" ref={content}>
+					<Show when={!starting()}>
+						<header class="panel-heading">
+							<div>
+								<h2>{current()?.name || state.session() || "Session"}</h2>
+								<p class="muted">
+									{profiles().find(({ id }) => id === state.profile())?.name}
+								</p>
+							</div>
+							<Show when={state.busy()}>
+								<span class="tag session-running" role="status">
+									{state.partial() ? "Streaming…" : "Running"}
+								</span>
+							</Show>
+						</header>
+					</Show>
 					<Show when={state.session()}>
 						{(sessionId) => (
 							<ImageViewer>
@@ -170,7 +173,6 @@ export default function ConversationPage() {
 						onAddImages={state.addImages}
 						onRemoveImage={state.removeImage}
 						onGenerate={state.generateImage}
-						onNewImage={state.newImage}
 						onSend={state.send}
 						onStop={state.abort}
 						onDelete={state.remove}

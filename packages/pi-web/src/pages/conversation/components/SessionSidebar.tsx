@@ -9,20 +9,17 @@ export default function SessionSidebar(props: {
 	selectedSession?: string;
 	connected: boolean;
 	working: boolean;
-	readOnly: boolean;
 	chatEnabled: boolean;
 	imageEnabled: boolean;
 	onChangeProfile: (id: string) => void;
-	onCreate: () => void;
-	onNewImage: () => void;
+	onStartDraft: () => void;
 	onOpen: (id: string) => void;
 }) {
 	const startLabel = () => (props.imageEnabled ? "New image" : "New session");
 	const canStart = () =>
 		props.connected &&
 		!props.working &&
-		!props.readOnly &&
-		(props.imageEnabled ? Boolean(props.selectedSession) : props.chatEnabled);
+		(props.imageEnabled || props.chatEnabled);
 	return (
 		<aside
 			class="panel sidebar session-sidebar"
@@ -51,8 +48,7 @@ export default function SessionSidebar(props: {
 					aria-label={startLabel()}
 					disabled={!canStart()}
 					onClick={() => {
-						if (canStart())
-							void (props.imageEnabled ? props.onNewImage() : props.onCreate());
+						if (canStart()) void props.onStartDraft();
 					}}
 				>
 					<svg

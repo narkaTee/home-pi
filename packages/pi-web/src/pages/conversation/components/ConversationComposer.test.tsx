@@ -27,7 +27,6 @@ function setup(
 			onRemoveImage={vi.fn()}
 			onDelete={vi.fn()}
 			onGenerate={onGenerate}
-			onNewImage={vi.fn()}
 			onSend={onSend}
 			onStop={onStop}
 			{...overrides}
@@ -38,13 +37,13 @@ function setup(
 
 test("submits a chat prompt", () => {
 	const { onSend } = setup();
-	fireEvent.click(screen.getByRole("button", { name: "Send" }));
+	fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 	expect(onSend).toHaveBeenCalledOnce();
 });
 
 test("offers Stop while a turn is busy and disables conflicting actions", () => {
 	const { onStop } = setup({ busy: true });
-	expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+	expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
 	expect(screen.getByRole("button", { name: "Delete session" })).toBeDisabled();
 	fireEvent.click(screen.getByRole("button", { name: "Stop" }));
 	expect(onStop).toHaveBeenCalledOnce();
@@ -55,7 +54,7 @@ test("makes saved image history view only even when the profile supports chat", 
 	expect(
 		screen.getByText("Image task history is view only."),
 	).toBeInTheDocument();
-	expect(screen.queryByLabelText("Prompt")).not.toBeInTheDocument();
+	expect(screen.queryByLabelText("Message")).not.toBeInTheDocument();
 	expect(screen.getByRole("button", { name: "Delete session" })).toBeEnabled();
 });
 
@@ -78,6 +77,18 @@ test.for([true, false])(
 
 test("does not render a composer when the profile has neither capability", () => {
 	setup({ session: undefined, chatEnabled: false });
-	expect(screen.queryByLabelText("Prompt")).not.toBeInTheDocument();
-	expect(screen.queryByLabelText("Image instructions")).not.toBeInTheDocument();
+	expect(screen.queryByLabelText("Message")).not.toBeInTheDocument();
+	expect(screen.queryByLabelText("Image prompt")).not.toBeInTheDocument();
+});
+
+test("shows a blank conversation composer without saved session actions", () => {
+	setup({ session: undefined, value: "" });
+	expect(
+		screen.getByRole("heading", { name: "Start a new conversation" }),
+	).toBeVisible();
+	expect(screen.getByLabelText("Message")).toHaveValue("");
+	expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+	expect(
+		screen.queryByRole("button", { name: "Delete session" }),
+	).not.toBeInTheDocument();
 });

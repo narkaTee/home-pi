@@ -11,7 +11,10 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-async function setup(options?: Parameters<typeof mockAppApi>[0]) {
+async function setup(
+	options?: Parameters<typeof mockAppApi>[0],
+	fresh = false,
+) {
 	mockAppApi(options);
 	const sockets = mockSessionSocket();
 	let state!: ReturnType<typeof createConversationState>;
@@ -22,7 +25,7 @@ async function setup(options?: Parameters<typeof mockAppApi>[0]) {
 	await waitFor(() => expect(state.connection()).toBe("connected"));
 	await state.loadCapabilities("default", new AbortController().signal);
 	flush();
-	if (state.chatEnabled()) await state.create();
+	if (state.chatEnabled() && !fresh) await state.open("new-id");
 	flush();
 	return { state, sockets, socket: sockets[0] };
 }
@@ -112,6 +115,50 @@ test("encodes attachments, retains the draft on rejection, and clears it after s
 	expect(state.draft()).toBe("");
 });
 
+test("creates and attaches one chat on first send and retries in the same session", async () => {
+	const { state, socket } = await setup(undefined, true);
+	await state.startDraft();
+	await state.send();
+	expect(socket.commands.map(({ op }) => op)).toEqual(["watch"]);
+
+	const file = new File(["apple"], "apple.png", { type: "image/png" });
+	state.addImages([file]);
+	state.setDraft("Describe the apple");
+	socket.turnError = "IMAGE_INPUT_UNSUPPORTED";
+	flush();
+	const first = state.send();
+	await state.send();
+	await first;
+	flush();
+	expect(socket.commands.map(({ op }) => op)).toEqual([
+		"watch",
+		"create",
+		"attach",
+		"turn",
+	]);
+	expect(socket.commands.at(-1)).toMatchObject({
+		sessionId: "new-id",
+		text: "Describe the apple",
+		images: [{ mimeType: "image/png", data: "YXBwbGU=" }],
+	});
+	expect(state.session()).toBe("new-id");
+	expect(state.draft()).toBe("Describe the apple");
+	expect(state.images()).toEqual([file]);
+
+	socket.turnError = undefined;
+	await state.send();
+	flush();
+	expect(socket.commands.map(({ op }) => op)).toEqual([
+		"watch",
+		"create",
+		"attach",
+		"turn",
+		"turn",
+	]);
+	expect(state.draft()).toBe("");
+	expect(state.images()).toEqual([]);
+});
+
 test("does not start a chat or generate an image for an ambiguous model", async () => {
 	const { state, socket } = await setup({
 		capabilities: { default: { status: "ambiguous" } },
@@ -119,7 +166,9 @@ test("does not start a chat or generate an image for an ambiguous model", async 
 	expect(state.chatEnabled()).toBe(false);
 	expect(state.imageEnabled()).toBe(false);
 	const commands = socket.commands.length;
-	await state.create();
+	state.setDraft("Hi");
+	flush();
+	await state.send();
 	await state.generateImage();
 	expect(socket.commands).toHaveLength(commands);
 });
@@ -148,7 +197,7 @@ test("sends a reference image and can reopen the generated history", async () =>
 	expect(state.images()).toEqual([]);
 	const id = state.session();
 	if (!id) throw new Error("Generated session was not selected");
-	await state.newImage();
+	await state.startDraft();
 	flush();
 	expect(state.draft()).toBe("");
 	expect(state.session()).toBeUndefined();

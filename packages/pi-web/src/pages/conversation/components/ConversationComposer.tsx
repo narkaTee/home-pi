@@ -1,4 +1,5 @@
 import { Show } from "solid-js";
+import ComposerStart from "./ComposerStart";
 import ImagePrompt from "./ImagePrompt";
 import Prompt from "./Prompt";
 
@@ -17,7 +18,6 @@ export default function ConversationComposer(props: {
 	onAddImages: (files: File[]) => void;
 	onRemoveImage: (index: number) => void;
 	onGenerate: () => void;
-	onNewImage: () => void;
 	onSend: () => void;
 	onStop: () => void;
 	onDelete: () => void;
@@ -32,61 +32,31 @@ export default function ConversationComposer(props: {
 			Delete session
 		</button>
 	);
+	const starting = () =>
+		!props.session && (props.chatEnabled || props.imageEnabled);
 	return (
-		<Show
-			when={props.session}
-			fallback={
-				<Show
-					when={props.imageEnabled}
-					fallback={
-						<Show when={props.chatEnabled}>
-							<div class="conversation-empty">
-								<h3>Start a conversation</h3>
-								<p class="muted">
-									Select or create a session to start a conversation.
-								</p>
-							</div>
-						</Show>
-					}
-				>
-					<ImagePrompt
-						value={props.value}
-						images={props.images}
-						imageInput={props.imageInput}
-						connected={props.connected}
-						working={props.working}
-						onInput={props.onInput}
-						onAddImages={props.onAddImages}
-						onRemoveImage={props.onRemoveImage}
-						onGenerate={props.onGenerate}
-					/>
-				</Show>
-			}
-		>
+		<>
+			<Show when={starting()}>
+				<ComposerStart image={props.imageEnabled} />
+			</Show>
+			<Show when={starting() && props.imageEnabled}>
+				<ImagePrompt
+					value={props.value}
+					images={props.images}
+					imageInput={props.imageInput}
+					connected={props.connected}
+					working={props.working}
+					onInput={props.onInput}
+					onAddImages={props.onAddImages}
+					onRemoveImage={props.onRemoveImage}
+					onGenerate={props.onGenerate}
+				/>
+			</Show>
 			<Show
-				when={!props.readOnly && props.chatEnabled}
-				fallback={
-					<>
-						<Show when={props.readOnly}>
-							<div class="history-note">
-								<span class="tag">Read only</span>
-								<p>Image task history is view only.</p>
-							</div>
-						</Show>
-						<div class="panel-actions actions">
-							<Show when={props.readOnly && props.imageEnabled}>
-								<button
-									type="button"
-									class="secondary"
-									disabled={!props.connected || props.working || props.busy}
-									onClick={props.onNewImage}
-								>
-									Back to image prompt
-								</button>
-							</Show>
-							<DeleteSessionButton />
-						</div>
-					</>
+				when={
+					!props.readOnly &&
+					props.chatEnabled &&
+					(Boolean(props.session) || (starting() && !props.imageEnabled))
 				}
 			>
 				<Prompt
@@ -102,9 +72,22 @@ export default function ConversationComposer(props: {
 					onSend={props.onSend}
 					onStop={props.onStop}
 				>
-					<DeleteSessionButton />
+					<Show when={props.session}>
+						<DeleteSessionButton />
+					</Show>
 				</Prompt>
 			</Show>
-		</Show>
+			<Show when={props.session && (props.readOnly || !props.chatEnabled)}>
+				<Show when={props.readOnly}>
+					<div class="history-note">
+						<span class="tag">Read only</span>
+						<p>Image task history is view only.</p>
+					</div>
+				</Show>
+				<div class="panel-actions actions">
+					<DeleteSessionButton />
+				</div>
+			</Show>
+		</>
 	);
 }
