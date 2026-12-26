@@ -17,7 +17,7 @@ import { profilesPlugin } from "./plugin.ts";
 
 const request = str({ min: 1, max: 64 });
 
-/** Server-only call to the session worker created for this Assist turn. */
+/** Server-only call to the private Assist session worker. */
 export const AssistSession = profilesPlugin.remote("assist-session", {
 	version: 1,
 	params: { session: SessionId },

@@ -9,6 +9,8 @@ import {
 	isChordError,
 	method,
 	obj,
+	SessionId,
+	str,
 	ThingId,
 	until,
 	WorkspaceId,
@@ -88,8 +90,15 @@ const describeProfile: HttpRoute = async (request, ctx) => {
 	}
 };
 
-const RunAssist = profilesPlugin.local("assist-run", {
+// Only the server resolves HA IDs to sessions. The socket never accepts a Roam session ID.
+const AssistConversations = profilesPlugin.table("assist-conversations", {
 	version: 1,
+	columns: { pairing: str(), conversationId: str(), session: SessionId },
+	key: ["pairing", "conversationId"],
+});
+
+const RunAssist = profilesPlugin.local("assist-run", {
+	version: 2,
 	params: {},
 	members: {
 		run: method(
@@ -106,7 +115,7 @@ const RunAssist = profilesPlugin.local("assist-run", {
 
 export default defineFacet((host, self) => {
 	let nextRun = 0;
-	const bridges = new Map<number, AssistBridge>();
+	const bridges = new Map<number, { pairing: string; assist: AssistBridge }>();
 	const leases = sessionAssist();
 	const activePairings = new Set<string>();
 	const emptySignal = new AbortController().signal;
@@ -140,25 +149,39 @@ export default defineFacet((host, self) => {
 	);
 	host.serve(RunAssist, (_params, self) => {
 		const runtime = self.registry(ServerRuntime);
+		const conversations = self.table(AssistConversations);
 		return {
 			run: ({ workspace, thing, input, id }, ctx) =>
 				runtime.value.host.root(async (root) => {
-					const bridge = bridges.get(id);
-					if (!bridge) return { kind: "provider_failed" } as const;
+					const turn = bridges.get(id);
+					if (!turn) return { kind: "provider_failed" } as const;
 					const read = withTicks(
 						await root.get(Profile.contract, { workspace, thing }),
 						"read",
 					);
 					if (!read) return { kind: "not_configured" } as const;
 					const { settings } = await until(read.profile, () => true, root);
+					const key = input.conversationId
+						? { pairing: turn.pairing, conversationId: input.conversationId }
+						: undefined;
+					const existing = key
+						? await self.tx((tx) => tx.get(conversations, key), ctx)
+						: undefined;
 					return converse(
 						workspace,
 						thing,
 						settings,
 						input,
 						root,
-						bridge,
+						turn.assist,
 						leases,
+						existing?.session,
+						key &&
+							((session, bounded) =>
+								self.tx(
+									(tx) => tx.put(conversations, { ...key, session }),
+									bounded,
+								)),
 					);
 				}, ctx),
 		};
@@ -208,11 +231,14 @@ export default defineFacet((host, self) => {
 					activePairings.add(pairing);
 					const id = ++nextRun;
 					bridges.set(id, {
-						...bridge,
-						call: async (name, args, signal) => {
-							if ((await checkAccess()).kind !== "conversation")
-								throw invalid("args", "Profile unavailable");
-							return bridge.call(name, args, signal);
+						pairing,
+						assist: {
+							...bridge,
+							call: async (name, args, signal) => {
+								if ((await checkAccess()).kind !== "conversation")
+									throw invalid("args", "Profile unavailable");
+								return bridge.call(name, args, signal);
+							},
 						},
 					});
 					try {

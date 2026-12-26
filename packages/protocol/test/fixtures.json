@@ -5,6 +5,7 @@
 		"valid": true,
 		"frame": {
 			"kind": "run",
+			"conversationId": "ha-chat-1",
 			"messages": [{ "role": "user", "text": "Read the bed light" }],
 			"prompt": "Use Assist",
 			"tools": [

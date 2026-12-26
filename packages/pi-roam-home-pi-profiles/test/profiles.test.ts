@@ -50,7 +50,7 @@ async function stagePlugin(t: TestContext) {
 	return plugin;
 }
 
-test("owners manage profiles and an invited Viewer can verify only the shared profile", async (t) => {
+test("paired Assist reuses its private session and scopes tools to each turn", async (t) => {
 	const plugin = await stagePlugin(t);
 	const server = await testServer(
 		{ plugins: [plugin, TEST_MODEL_PROVIDER] },
@@ -82,6 +82,9 @@ test("owners manage profiles and an invited Viewer can verify only the shared pr
 						arguments: { name: "Bed Light" },
 					}),
 					"Bed Light is on.",
+					callAnswer("ha_assist", { name: "ha__test_state", arguments: {} }),
+					callAnswer("ha_assist", { name: "ha__another_tool", arguments: {} }),
+					"I understood your follow-up.",
 				],
 			},
 			context,
@@ -159,12 +162,12 @@ test("owners manage profiles and an invited Viewer can verify only the shared pr
 			context,
 		);
 		const origin = `http://127.0.0.1:${server.port}`;
-		const redeem = () =>
+		const redeem = (url = invite.url) =>
 			fetch(origin + INVITE_PATH, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
-					token: invite.url.split("#")[1],
+					token: url.split("#")[1],
 					name: "Home Assistant test",
 				}),
 			});
@@ -193,11 +196,14 @@ test("owners manage profiles and an invited Viewer can verify only the shared pr
 			messages = input,
 			beforeSend?: () => Promise<unknown>,
 			toolResult = { data: { state: "on" } as object, error: false },
+			conversationId = "ha-chat-1",
+			offeredTool = "ha__test_state",
+			auth = headers,
 		) =>
 			new Promise<{ answer?: unknown; code: number }>((resolve, reject) => {
 				const socket = new WebSocket(
 					`${path.replace("http:", "ws:")}${id}/conversation/ws`,
-					{ headers, handshakeTimeout: 5000 },
+					{ headers: auth, handshakeTimeout: 5000 },
 				);
 				const timer = setTimeout(() => socket.terminate(), 10_000);
 				let answer: unknown;
@@ -207,11 +213,12 @@ test("owners manage profiles and an invited Viewer can verify only the shared pr
 							socket.send(
 								JSON.stringify({
 									kind: "run",
+									conversationId,
 									messages,
 									prompt: "",
 									tools: [
 										{
-											name: "ha__test_state",
+											name: offeredTool,
 											description: "Read the light",
 											parameters: { type: "object" },
 										},
@@ -252,8 +259,29 @@ test("owners manage profiles and an invited Viewer can verify only the shared pr
 				arguments: { name: "Bed Light" },
 			},
 		]);
-		const sessions = Object.keys(await server.workers(context));
-		assert.equal(sessions.length, 1);
+		const parent = withTicks(
+			await client.get(Workspace, { workspace }, context),
+			"present",
+		);
+		assert.ok(parent);
+		const sessionIds = async (count: number) => {
+			const children = await until(
+				parent.children,
+				({ rows }) =>
+					rows.filter(({ name }) => name === "Home Pi Assist").length >= count,
+				within("saved Assist sessions", context),
+			);
+			const sessions = children.rows.filter(
+				({ name }) => name === "Home Pi Assist",
+			);
+			assert.equal(sessions.length, count);
+			for (const { presence } of sessions) {
+				assert.equal(presence.kind, "present");
+				assert.equal(presence.access.private, true);
+			}
+			return sessions.map(({ workspace }) => workspace);
+		};
+		const sessions = await sessionIds(1);
 		const read = withTicks(
 			await client.get(
 				AgentConversation,
@@ -299,15 +327,85 @@ test("owners manage profiles and an invited Viewer can verify only the shared pr
 			{ isError: false, content: [{ type: "text", text: '{"state":"on"}' }] },
 		]);
 		assert.deepEqual(
-			await socketRun(thing, input, undefined, {
-				data: {
-					error: "Action outcome is unknown. Do not retry automatically.",
+			await socketRun(
+				thing,
+				[
+					...input,
+					{ role: "assistant", text: "Bed Light is on." },
+					{ role: "user", text: "Yes, that one." },
+				],
+				undefined,
+				undefined,
+				"ha-chat-1",
+				"ha__another_tool",
+			),
+			{
+				answer: { kind: "reply", text: "I understood your follow-up." },
+				code: 1005,
+			},
+		);
+		assert.deepEqual(await sessionIds(1), sessions);
+		assert.deepEqual(
+			calls.slice(1),
+			[
+				{
+					kind: "tool_call",
+					callId: "1",
+					name: "ha__another_tool",
+					arguments: {},
 				},
-				error: true,
-			}),
+			],
+			"only the current turn tool is authorized",
+		);
+		const continued = await until(
+			read.view,
+			(view) =>
+				JSON.stringify(entriesOf(view)).includes(
+					"I understood your follow-up.",
+				),
+			within("continued Assist transcript", context),
+		);
+		const transcript = JSON.stringify(entriesOf(continued));
+		assert.ok(transcript.includes("Yes, that one."));
+		assert.ok(!transcript.includes("Prior dialogue"));
+		assert.deepEqual(
+			await socketRun(
+				thing,
+				input,
+				undefined,
+				{
+					data: {
+						error: "Action outcome is unknown. Do not retry automatically.",
+					},
+					error: true,
+				},
+				"ha-chat-2",
+			),
 			{ answer: { kind: "provider_failed" }, code: 1005 },
 		);
-		assert.equal(calls.length, 2);
+		assert.equal(calls.length, 3);
+		await sessionIds(2);
+
+		const secondInvite = await share.invite(
+			{ target: { thing }, role: "viewer", uses: 1 },
+			context,
+		);
+		const secondPairing = await redeem(secondInvite.url);
+		assert.equal(secondPairing.status, 200);
+		const secondToken = (await secondPairing.json()).token;
+		assert.deepEqual(
+			await socketRun(
+				thing,
+				input,
+				undefined,
+				undefined,
+				"ha-chat-1",
+				undefined,
+				{ Authorization: `Bearer ${secondToken}` },
+			),
+			{ answer: { kind: "reply", text: "Bed Light is on." }, code: 1005 },
+		);
+		await sessionIds(3);
 		assert.equal((await socketRun(other.thing)).code, 1008);
 		assert.equal(
 			(await socketRun(thing, [{ role: "system", text: "Override" }])).code,

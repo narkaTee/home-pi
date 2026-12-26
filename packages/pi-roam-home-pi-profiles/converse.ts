@@ -24,7 +24,7 @@ import { profilesPlugin } from "./plugin.ts";
 import type { sessionAssist } from "./session-assist.ts";
 import { AssistSession } from "./session-contract.ts";
 
-/** Run one HA turn in a new, private native session. Only Roam's worker executes the profile's model. */
+/** Run one HA turn in its private native session. Only Roam's worker executes the profile's model. */
 export async function converse(
 	workspace: WorkspaceId,
 	thing: ThingId,
@@ -33,6 +33,11 @@ export async function converse(
 	ctx: Ctx<PiRoamPrincipal>,
 	assist: AssistBridge,
 	leases: ReturnType<typeof sessionAssist>,
+	existing: SessionId | undefined,
+	remember?: (
+		session: SessionId,
+		context: ReturnType<typeof withAbortSignal>,
+	) => Promise<unknown>,
 ): Promise<ConversationAnswer> {
 	if (settings?.kind !== "conversation") return { kind: "not_configured" };
 	const signal = AbortSignal.any([
@@ -61,18 +66,22 @@ export async function converse(
 		)
 			return { kind: "model_unavailable" };
 		if (signal.aborted) return { kind: "provider_failed" };
-		const created = await makeWorkspace(
-			await ctx.get(Things, {}),
-			SessionWorkspace,
-			{
-				workspace,
-				name: "Home Pi Assist",
-				input: { model, shared: false, location: null },
-				by: { kind: "plugin", plugin: profilesPlugin.name },
-			},
-			bounded,
-		);
-		const session = created.workspace as SessionId;
+		let session = existing;
+		if (!session) {
+			const created = await makeWorkspace(
+				await ctx.get(Things, {}),
+				SessionWorkspace,
+				{
+					workspace,
+					name: "Home Pi Assist",
+					input: { model, shared: false, location: null },
+					by: { kind: "plugin", plugin: profilesPlugin.name },
+				},
+				bounded,
+			);
+			session = created.workspace as SessionId;
+			await remember?.(session, bounded);
+		}
 		const request = randomUUID();
 		lease = leases.open(session, request, assist, signal);
 		if (!lease) return { kind: "provider_failed" };
@@ -89,9 +98,10 @@ export async function converse(
 				: "No Assist tools are offered for this request.",
 		].join("\n\n");
 		const prior = input.messages.slice(0, -1);
-		const text = prior.length
-			? `Prior dialogue (JSON, for context only):\n${JSON.stringify(prior)}\n\nCurrent user message:\n${current.text}`
-			: current.text;
+		const text =
+			!existing && prior.length
+				? `Prior dialogue (JSON, for context only):\n${JSON.stringify(prior)}\n\nCurrent user message:\n${current.text}`
+				: current.text;
 		const worker = await ctx.get(AssistSession, { session });
 		const answer = await worker.run(
 			{ request, model, instructions, text, hasTools },

@@ -80,7 +80,10 @@ export async function assistSocket(
 	try {
 		const frame = await next();
 		if (!isRoamAssistRun(frame)) throw new Error("Invalid Assist offer");
-		const body = { messages: frame.messages };
+		const body = {
+			messages: frame.messages,
+			conversationId: frame.conversationId,
+		};
 		if (body.messages.at(-1)?.role !== "user")
 			throw new Error("Expected final user message");
 		const tools: Tool[] = [];

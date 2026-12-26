@@ -9,13 +9,15 @@ import {
 	until,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
+import { inputDraft } from "@earendil-works/pi-roam/v1/harness";
 import {
-	type Conversation,
 	chord,
 	defineExtension,
 	type Extension,
+	LiveDoc,
 	ROOT_CONVERSATION_ID,
 	type ToolExecutionResult,
+	type Tx,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
 	defineTool,
@@ -36,6 +38,16 @@ const unavailable = () =>
 		],
 		isError: true,
 	}) satisfies ToolExecutionResult;
+
+// The same native session can also receive non-HA inputs. Do not offer the
+// bridge to a run that contains any of them, even if it also contains our turn.
+async function assistRun(tx: Tx, request: string) {
+	const live = await tx.doc(LiveDoc, ROOT_CONVERSATION_ID);
+	if (live.run?.inputs.length !== 1) return;
+	const submission = await tx.submission(live.run.inputs[0]);
+	if (submission?.status === "placed" && submission.requestId === request)
+		return live.run.taskId;
+}
 
 export default defineFacet((host) => {
 	let active:
@@ -69,6 +81,13 @@ export default defineFacet((host) => {
 			)
 				return unavailable();
 			try {
+				const belongs = await api.commit(async (tx) => {
+					const owner = (await tx.task(api.taskId))?.owner;
+					return (
+						owner !== undefined && owner === (await assistRun(tx, turn.request))
+					);
+				}, context);
+				if (!belongs || active !== turn || turn.failed) return unavailable();
 				const result = await chord(async (ctx) => {
 					const bridge = await ctx.get(AssistDispatch, {
 						session: turn.session,
@@ -118,7 +137,7 @@ export default defineFacet((host) => {
 						...(caller.abortSignal ? [caller.abortSignal] : []),
 					]);
 					const ctx = withAbortSignal(signal, caller);
-					let submitted: Conversation | undefined;
+					let cancel: (() => Promise<void>) | undefined;
 					try {
 						const opened = await until(
 							harness,
@@ -132,6 +151,13 @@ export default defineFacet((host) => {
 							ctx,
 						);
 						if (!main || opened.closing) return failed;
+						if (
+							await main.commit(
+								async (tx) => Boolean((await tx.doc(LiveDoc, main.id)).run),
+								ctx,
+							)
+						)
+							return failed;
 						const exact = { provider: model.provider, modelId: model.model };
 						await main.configure(
 							{
@@ -158,23 +184,33 @@ export default defineFacet((host) => {
 							(hasTools && agent.tools[0]?.name !== tool.name)
 						)
 							return failed;
-						submitted = main;
-						const id = await opened.submit(
-							undefined,
+						if (opened.closing || signal.aborted) return failed;
+						cancel = async () => {
+							const cleanup = withAbortSignal(
+								AbortSignal.timeout(2_000),
+								BACKGROUND_CONTEXT,
+							);
+							const run = await main.commit(
+								(tx) => assistRun(tx, request),
+								cleanup,
+							);
+							if (run) await opened.durable.abortTask(run, cleanup);
+						};
+						const draft = inputDraft(
 							{
-								text,
-								requestId: request,
-								author: {
-									kind: "plugin",
-									plugin: profilesPlugin.name,
-									name: "Home Assistant",
-								},
+								kind: "plugin",
+								plugin: profilesPlugin.name,
+								name: "Home Assistant",
 							},
+							text,
+							[],
+						);
+						const submission = await main.submit(
+							{ ...draft, requestId: request, whenBusy: "reject" },
 							ctx,
 						);
-						const submission = await opened.durable.submission(id, ctx);
-						const settled = await submission?.wait(ctx);
-						if (settled) submitted = undefined;
+						const settled = await submission.wait(ctx);
+						cancel = undefined;
 						if (
 							turn.failed ||
 							settled?.status !== "done" ||
@@ -195,15 +231,10 @@ export default defineFacet((host) => {
 					} catch {
 						return failed;
 					} finally {
-						active = undefined;
+						turn.failed = true;
 						tools.set([]);
-						if (submitted) {
-							const cleanup = withAbortSignal(
-								AbortSignal.timeout(2_000),
-								BACKGROUND_CONTEXT,
-							);
-							await submitted.abort(cleanup).catch(() => undefined);
-						}
+						await cancel?.().catch(() => undefined);
+						active = undefined;
 					}
 				},
 			};

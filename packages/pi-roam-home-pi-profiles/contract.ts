@@ -7,6 +7,7 @@ import {
 	nul,
 	obj,
 	oneOf,
+	opt,
 	type Static,
 	str,
 	union,
@@ -43,6 +44,7 @@ export const ProfileValue = obj({
 });
 
 export const ConversationInput = obj({
+	conversationId: opt(str({ min: 1, max: 256 })),
 	messages: arr(
 		obj({
 			role: oneOf("user", "assistant"),

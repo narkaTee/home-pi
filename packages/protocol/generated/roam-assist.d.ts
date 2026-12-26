@@ -3,6 +3,7 @@
 export type RoamAssistFrame = RoamAssistRun | RoamAssistToolCall | RoamAssistToolResult | RoamAssistAnswer;
 export type RoamAssistRun = AssistToolOffer & {
   kind: "run";
+  conversationId?: string;
   prompt?: string;
   /**
    * @maxItems 64
