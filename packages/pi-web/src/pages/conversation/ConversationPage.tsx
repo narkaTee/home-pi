@@ -71,7 +71,60 @@ export default function ConversationPage() {
 		if (!state.session()) content?.querySelector("textarea")?.focus();
 	}
 	const starting = () =>
-		!state.session() && (state.chatEnabled() || state.imageEnabled());
+		!state.session() &&
+		!state.pendingSubmission() &&
+		(state.chatEnabled() || state.imageEnabled());
+	const pendingMessage = () => state.pendingSubmission()?.message;
+	const waitingForSessionId = () =>
+		!state.session() && Boolean(state.pendingSubmission());
+	const sessionTitle = () => current()?.name || state.session() || "Session";
+	const transcriptMessages = () => {
+		const pending = pendingMessage();
+		return pending && !state.readOnly()
+			? [...state.messages(), pending]
+			: state.messages();
+	};
+	const imageTranscript = () =>
+		state.sessionKind() === "image-generation" ||
+		state.pendingSubmission()?.kind === "image-generation";
+	const submittingChat = () => state.pendingSubmission()?.kind === "chat";
+	const sessionImageUrl = (id: string) =>
+		`api/profiles/${encodeURIComponent(state.profile())}/sessions/${encodeURIComponent(state.session() ?? "")}/images/${encodeURIComponent(id)}`;
+	createEffect(
+		() => state.pendingSubmission()?.kind,
+		(kind) => {
+			if (!kind) return;
+			const target =
+				kind === "image-generation"
+					? "[data-image-prompt-heading]"
+					: ".transcript";
+			content?.querySelector<HTMLElement>(target)?.focus();
+		},
+	);
+	createEffect(
+		() => {
+			if (starting() && state.imageEnabled()) return "image-prompt";
+			if (
+				state.chatEnabled() &&
+				!imageTranscript() &&
+				(state.session() || starting())
+			)
+				return "prompt";
+		},
+		(id) => {
+			if (!id) return;
+			const active = document.activeElement;
+			if (
+				active === document.body ||
+				active === content?.querySelector(".transcript") ||
+				active?.matches('a[href="#/"][aria-current="page"]')
+			) {
+				content
+					?.querySelector<HTMLTextAreaElement>(`#${id}`)
+					?.focus({ preventScroll: true });
+			}
+		},
+	);
 	return (
 		<section class="page" aria-labelledby="conversation-title">
 			<header class="page-heading">
@@ -119,48 +172,60 @@ export default function ConversationPage() {
 					<Show when={!starting()}>
 						<header class="panel-heading">
 							<div>
-								<h2>{current()?.name || state.session() || "Session"}</h2>
+								<h2
+									class={{
+										"session-title-placeholder": waitingForSessionId(),
+									}}
+								>
+									<Show when={waitingForSessionId()} fallback={sessionTitle()}>
+										<span class="visually-hidden">Waiting for session ID…</span>
+									</Show>
+								</h2>
 								<p class="muted">
 									{profiles().find(({ id }) => id === state.profile())?.name}
 								</p>
 							</div>
-							<Show when={state.busy()}>
+							<Show when={state.busy() || submittingChat()}>
 								<span class="tag session-running" role="status">
-									{state.partial() ? "Streaming…" : "Running"}
+									{state.busy()
+										? state.partial()
+											? "Streaming…"
+											: "Running"
+										: "Starting conversation…"}
 								</span>
 							</Show>
 						</header>
 					</Show>
-					<Show when={state.session()}>
-						{(sessionId) => (
-							<ImageViewer>
-								{(openPreview) => (
-									<Show
-										when={state.sessionKind() === "image-generation"}
-										fallback={
-											<ChatTranscript
-												messages={state.messages()}
-												partial={state.partial()}
-												tools={state.tools()}
-												openPreview={openPreview}
-												imageUrl={(id) =>
-													`api/profiles/${encodeURIComponent(state.profile())}/sessions/${encodeURIComponent(sessionId())}/images/${encodeURIComponent(id)}`
-												}
-											/>
-										}
-									>
-										<ImageTranscript
-											messages={state.messages()}
+					<Show when={state.session() || state.pendingSubmission()}>
+						<ImageViewer>
+							{(openPreview) => (
+								<Show
+									when={imageTranscript()}
+									fallback={
+										<ChatTranscript
+											messages={transcriptMessages()}
+											partial={state.partial()}
+											tools={state.tools()}
 											openPreview={openPreview}
+											imageUrl={state.session() ? sessionImageUrl : undefined}
 										/>
-									</Show>
-								)}
-							</ImageViewer>
-						)}
+									}
+								>
+									<ImageTranscript
+										messages={transcriptMessages()}
+										generating={
+											state.pendingSubmission()?.kind === "image-generation"
+										}
+										openPreview={openPreview}
+									/>
+								</Show>
+							)}
+						</ImageViewer>
 					</Show>
 					<ConversationComposer
 						session={state.session()}
-						readOnly={state.readOnly()}
+						readOnly={imageTranscript()}
+						submitting={Boolean(state.pendingSubmission())}
 						chatEnabled={state.chatEnabled()}
 						imageEnabled={state.imageEnabled()}
 						imageInput={state.imageInput()}

@@ -49,6 +49,7 @@ test("opens a watched session in another profile and renders the reply to its pr
 test("New opens a blank conversation and only the first Send creates a session", async () => {
 	const { sockets } = renderApp();
 	const message = await screen.findByLabelText("Message");
+	await waitFor(() => expect(message).toHaveFocus());
 	const newButton = screen.getByRole("button", { name: "New session" });
 	expect(
 		screen.getByRole("heading", { name: "Start a new conversation" }),
@@ -78,11 +79,21 @@ test("New opens a blank conversation and only the first Send creates a session",
 		"detach",
 	]);
 
+	const resumeCreate = socket.pause("create");
 	fireEvent.input(blankMessage, {
 		target: { value: "Hello from a new session" },
 	});
 	flush();
-	fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+	fireEvent.keyDown(blankMessage, { key: "Enter" });
+	const transcript = await screen.findByRole("region", { name: "Transcript" });
+	const heading = screen.getByRole("heading", {
+		name: "Waiting for session ID…",
+	});
+	expect(transcript).toHaveTextContent("Hello from a new session");
+	expect(transcript).toHaveFocus();
+	expect(screen.queryByLabelText("Message")).not.toBeInTheDocument();
+	await waitFor(() => expect(socket.commands.at(-1)?.op).toBe("create"));
+	resumeCreate();
 	await waitFor(() =>
 		expect(socket.commands.at(-1)).toMatchObject({
 			op: "turn",
@@ -98,6 +109,18 @@ test("New opens a blank conversation and only the first Send creates a session",
 		"attach",
 		"turn",
 	]);
+	expect(transcript).toHaveTextContent("Hello from a new session");
+	expect(await screen.findByRole("heading", { name: "new-id" })).toBe(heading);
+	await waitFor(() => expect(screen.getByLabelText("Message")).toHaveFocus());
+	socket.event("session_event", "default", "new-id", {
+		type: "message_end",
+		message: { role: "user", content: "Hello from a new session" },
+	});
+	flush();
+	expect(screen.getByRole("region", { name: "Transcript" })).toBe(transcript);
+	expect(
+		within(transcript).getAllByText("Hello from a new session"),
+	).toHaveLength(1);
 });
 
 test("generates an image and opens its read-only history without starting a chat", async () => {
@@ -117,13 +140,38 @@ test("generates an image and opens its read-only history without starting a chat
 	const instructions = await screen.findByLabelText("Image prompt");
 	fireEvent.input(instructions, { target: { value: "Draw an apple" } });
 	flush();
+	const resumeGeneration = sockets[0].pause("generate_image");
 	fireEvent.click(screen.getByRole("button", { name: "Generate image" }));
+	const transcript = await screen.findByRole("region", {
+		name: "Image task transcript",
+	});
+	const heading = screen.getByRole("heading", {
+		name: "Waiting for session ID…",
+	});
+	const badge = screen.getByText("Read only");
+	expect(badge).toBeVisible();
+	expect(
+		screen.queryByRole("button", { name: "Delete session" }),
+	).not.toBeInTheDocument();
+	expect(transcript).toHaveTextContent("Draw an apple");
+	const promptHeading = within(transcript).getByRole("heading", {
+		name: "Prompt",
+	});
+	expect(promptHeading).toHaveFocus();
+	expect(within(transcript).getByRole("status")).toHaveTextContent(
+		"Generating image…",
+	);
+	expect(screen.queryByLabelText("Image prompt")).not.toBeInTheDocument();
+	resumeGeneration();
 	expect(
 		await screen.findByRole("img", { name: "Generated result" }),
 	).toBeInTheDocument();
-	const transcript = screen.getByRole("region", {
-		name: "Image task transcript",
-	});
+	expect(screen.getByRole("heading", { name: "generated-id" })).toBe(heading);
+	expect(screen.getByText("Read only")).toBe(badge);
+	expect(promptHeading).toHaveFocus();
+	expect(screen.getByRole("region", { name: "Image task transcript" })).toBe(
+		transcript,
+	);
 	expect(transcript).toHaveTextContent("Draw an apple");
 	expect(
 		screen.queryByRole("region", { name: "Transcript" }),
@@ -163,6 +211,35 @@ test("generates an image and opens its read-only history without starting a chat
 	expect(
 		screen.getByRole("region", { name: "Transcript" }),
 	).toBeInTheDocument();
+	expect(
+		screen.queryByRole("region", { name: "Image task transcript" }),
+	).not.toBeInTheDocument();
+});
+
+test("restores the image prompt after generation fails", async () => {
+	const { sockets } = renderApp("#/", {
+		capabilities: {
+			default: {
+				status: "ready",
+				capabilities: { chat: false, generateImage: true, imageInput: false },
+			},
+		},
+	});
+	const prompt = await screen.findByLabelText("Image prompt");
+	const [socket] = sockets;
+	socket.imageError = "IMAGE_GENERATION_FAILED";
+	const resume = socket.pause("generate_image");
+	fireEvent.input(prompt, { target: { value: "Draw an apple" } });
+	flush();
+	fireEvent.keyDown(prompt, { key: "Enter" });
+	await screen.findByRole("region", { name: "Image task transcript" });
+	resume();
+	expect(await screen.findByRole("alert")).toHaveTextContent(
+		"Pi could not generate an image.",
+	);
+	expect(await screen.findByLabelText("Image prompt")).toHaveValue(
+		"Draw an apple",
+	);
 	expect(
 		screen.queryByRole("region", { name: "Image task transcript" }),
 	).not.toBeInTheDocument();

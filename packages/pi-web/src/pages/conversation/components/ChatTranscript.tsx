@@ -18,7 +18,7 @@ export default function ChatTranscript(props: {
 	const liveTool = (id: string) => props.tools[id];
 	return (
 		<>
-			<section class="transcript" aria-label="Transcript">
+			<section class="transcript" aria-label="Transcript" tabindex={-1}>
 				<For
 					each={props.messages.filter(
 						(item) => item.role !== "system" && !saved().inline.has(item),

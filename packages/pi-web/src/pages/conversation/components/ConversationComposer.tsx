@@ -6,6 +6,7 @@ import Prompt from "./Prompt";
 export default function ConversationComposer(props: {
 	session?: string;
 	readOnly: boolean;
+	submitting?: boolean;
 	chatEnabled: boolean;
 	imageEnabled: boolean;
 	imageInput: boolean;
@@ -33,7 +34,9 @@ export default function ConversationComposer(props: {
 		</button>
 	);
 	const starting = () =>
-		!props.session && (props.chatEnabled || props.imageEnabled);
+		!props.session &&
+		!props.submitting &&
+		(props.chatEnabled || props.imageEnabled);
 	return (
 		<>
 			<Show when={starting()}>
@@ -77,13 +80,13 @@ export default function ConversationComposer(props: {
 					</Show>
 				</Prompt>
 			</Show>
+			<Show when={props.readOnly}>
+				<div class="history-note">
+					<span class="tag">Read only</span>
+					<p>Image task history is view only.</p>
+				</div>
+			</Show>
 			<Show when={props.session && (props.readOnly || !props.chatEnabled)}>
-				<Show when={props.readOnly}>
-					<div class="history-note">
-						<span class="tag">Read only</span>
-						<p>Image task history is view only.</p>
-					</div>
-				</Show>
 				<div class="panel-actions actions">
 					<DeleteSessionButton />
 				</div>

@@ -25,6 +25,12 @@ export type ConversationOperationStatus =
 	| "compacting"
 	| "generatingImage";
 
+interface PendingSubmission {
+	id: symbol;
+	kind: "chat" | "image-generation";
+	message: Message;
+}
+
 interface Snapshot extends SessionSummary {
 	kind?: "image-generation";
 	imageInput?: boolean;
@@ -61,6 +67,8 @@ export function createConversationState() {
 	>();
 	const [sessions, setSessions] = createSignal<SessionSummary[]>([]);
 	const [messages, setMessages] = createSignal<Message[]>([]);
+	const [pendingSubmission, setPendingSubmission] =
+		createSignal<PendingSubmission>();
 	const [partial, setPartial] = createSignal<Message>();
 	const [tools, setTools] = createSignal<Record<string, ToolActivity>>({});
 	const [events, setEvents] = createSignal<SessionEvent[]>([]);
@@ -107,7 +115,10 @@ export function createConversationState() {
 	let generation = 0;
 
 	function select(id?: string, kind?: Snapshot["kind"], keepDraft = false) {
-		if (sessionId !== id && !keepDraft) setImages([]);
+		if (!keepDraft) {
+			setPendingSubmission(undefined);
+			if (sessionId !== id) setImages([]);
+		}
 		sessionId = id;
 		setSession(id);
 		setSessionKind(id === undefined ? undefined : (kind ?? "chat"));
@@ -183,6 +194,7 @@ export function createConversationState() {
 			}
 		}
 		if (frame.type === "turn_finished") {
+			if (pendingSubmission()?.kind === "chat") setPendingSubmission(undefined);
 			const outcome = frame.event as
 				| { status?: string; error?: string }
 				| undefined;
@@ -203,6 +215,8 @@ export function createConversationState() {
 		if (event.type === "message_end" && event.message) {
 			const completed = event.message;
 			setMessages((list) => [...list, completed]);
+			if (completed.role === "user" && pendingSubmission()?.kind === "chat")
+				setPendingSubmission(undefined);
 			if (completed.role === "assistant") setPartial(undefined);
 		}
 		const callId = event.toolCallId;
@@ -268,6 +282,7 @@ export function createConversationState() {
 				aborting = false;
 				setWorking(false);
 				setConnection("disconnected");
+				setPendingSubmission(undefined);
 				setPartial(undefined);
 				setTools({});
 				setOperationStatus(undefined);
@@ -398,22 +413,52 @@ export function createConversationState() {
 	function removeImage(index: number) {
 		if (!locked) setImages((files) => files.filter((_, i) => i !== index));
 	}
-	async function turnFields(text: string, files: File[]) {
-		return files.length
-			? { text, images: await Promise.all(files.map(encodeImage)) }
-			: { text };
+	function previewSubmission(kind: PendingSubmission["kind"], text: string) {
+		const pending: PendingSubmission = {
+			id: Symbol(),
+			kind,
+			message: { role: "user", content: text },
+		};
+		setPendingSubmission(pending);
+		return pending;
+	}
+	function clearSubmission(pending: PendingSubmission) {
+		setPendingSubmission((current) =>
+			current?.id === pending.id ? undefined : current,
+		);
+	}
+	async function submissionFields(
+		text: string,
+		files: File[],
+		pending?: PendingSubmission,
+	) {
+		if (!files.length) return { text };
+		const images = await Promise.all(files.map(encodeImage));
+		if (pending) {
+			const content: Message["content"] = [
+				{ type: "text", text },
+				...images.map((image) => ({ ...image, type: "image" })),
+			];
+			setPendingSubmission((current) =>
+				current?.id === pending.id
+					? { ...pending, message: { role: "user", content } }
+					: current,
+			);
+		}
+		return { text, images };
 	}
 	function generateImage() {
 		const text = draft();
 		if (!imageEnabled() || sessionId || !text.trim()) return;
 		const files = images();
 		return perform(async (socket) => {
+			const pending = previewSubmission("image-generation", text);
 			setOperationStatus("generatingImage");
 			try {
 				const result = await socket.request<{ sessionId: string }>(
 					"generate_image",
 					{ profileId },
-					await turnFields(text, files),
+					await submissionFields(text, files, pending),
 				);
 				setDraft((value) => (value === text ? "" : value));
 				setImages([]);
@@ -423,7 +468,8 @@ export function createConversationState() {
 					throw new Error("This image model does not accept reference images.");
 				throw err;
 			} finally {
-				setOperationStatus(undefined);
+				clearSubmission(pending);
+				if (client === socket) setOperationStatus(undefined);
 			}
 		});
 	}
@@ -433,8 +479,9 @@ export function createConversationState() {
 		const files = images();
 		return perform(async (socket) => {
 			let id = sessionId;
+			const pending = id ? undefined : previewSubmission("chat", text);
 			try {
-				const fields = await turnFields(text, files);
+				const fields = await submissionFields(text, files, pending);
 				if (!id) {
 					const target = await socket.request<SessionTarget>("create", {
 						profileId,
@@ -444,6 +491,7 @@ export function createConversationState() {
 				}
 				await socket.request("turn", { profileId, sessionId: id }, fields);
 			} catch (err) {
+				if (pending) clearSubmission(pending);
 				if (message(err) === "IMAGE_INPUT_UNSUPPORTED")
 					throw new Error("This session's model does not support image input.");
 				throw err;
@@ -481,6 +529,7 @@ export function createConversationState() {
 		sessionKind,
 		sessions,
 		messages,
+		pendingSubmission,
 		partial,
 		tools,
 		events,

@@ -22,6 +22,7 @@ const sections = [
 
 export default function ImageTranscript(props: {
 	messages: Message[];
+	generating?: boolean;
 	openPreview?: OpenImagePreview;
 }) {
 	return (
@@ -32,10 +33,25 @@ export default function ImageTranscript(props: {
 			<For each={sections}>
 				{(section) => (
 					<section class="image-transcript-section" aria-label={section.title}>
-						<h3>{section.title}</h3>
+						<h3
+							data-image-prompt-heading={
+								section.role === "user" ? "" : undefined
+							}
+							tabindex={section.role === "user" ? -1 : undefined}
+						>
+							{section.title}
+						</h3>
 						<For
 							each={props.messages.filter(({ role }) => role === section.role)}
-							fallback={<p class="muted">{section.empty}</p>}
+							fallback={
+								section.role === "Image result" && props.generating ? (
+									<p class="muted" role="status">
+										Generating image…
+									</p>
+								) : (
+									<p class="muted">{section.empty}</p>
+								)
+							}
 						>
 							{(message) =>
 								typeof message.content === "string" ? (

@@ -188,6 +188,27 @@ h3 {
 .panel-heading p {
 	margin-top: 4px;
 }
+.session-title-placeholder {
+	display: flex;
+	align-items: center;
+	min-block-size: 1lh;
+}
+.session-title-placeholder::before {
+	content: "";
+	inline-size: 12rem;
+	max-inline-size: 100%;
+	block-size: 0.75em;
+	border-radius: 4px;
+	background: var(--line-strong);
+}
+.visually-hidden {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
 .panel-body {
 	padding: 20px var(--panel-padding);
 }
@@ -595,6 +616,9 @@ button:disabled {
 }
 .image-transcript-section h3 {
 	color: var(--accent);
+}
+[data-image-prompt-heading] {
+	inline-size: fit-content;
 }
 .chat-message {
 	display: grid;

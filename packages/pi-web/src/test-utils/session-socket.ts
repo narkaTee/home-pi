@@ -18,6 +18,21 @@ export function mockSessionSocket() {
 		history = new Map<string, Message[]>();
 		imageSessions = new Set<string>();
 		turnError?: string;
+		imageError?: string;
+		private pauses = new Map<string, Promise<void>>();
+		pause(op: string) {
+			let resume!: () => void;
+			this.pauses.set(
+				op,
+				new Promise<void>((resolve) => {
+					resume = resolve;
+				}),
+			);
+			return () => {
+				this.pauses.delete(op);
+				resume();
+			};
+		}
 		constructor() {
 			super();
 			sockets.push(this);
@@ -46,16 +61,24 @@ export function mockSessionSocket() {
 			const command = JSON.parse(text) as Command;
 			const { id, op, profileId, sessionId } = command;
 			this.commands.push(command);
-			queueMicrotask(() => {
+			queueMicrotask(async () => {
+				const pause = this.pauses.get(op);
+				if (pause) await pause;
 				if (this.readyState !== 1) return;
 				let result: unknown;
 				if (op === "watch") result = { profileId, sessions: [] };
-				if (op === "turn" && this.turnError) {
+				const error =
+					op === "turn"
+						? this.turnError
+						: op === "generate_image"
+							? this.imageError
+							: undefined;
+				if (error) {
 					this.frame({
 						kind: "response",
 						id,
 						ok: false,
-						error: this.turnError,
+						error,
 					});
 					return;
 				}
@@ -87,6 +110,7 @@ export function mockSessionSocket() {
 					this.event("session_created", profileId, "generated-id");
 				}
 				if (op === "create") {
+					this.history.set("new-id", []);
 					result = { profileId, sessionId: "new-id" };
 					this.event("session_created", profileId, "new-id");
 				}
