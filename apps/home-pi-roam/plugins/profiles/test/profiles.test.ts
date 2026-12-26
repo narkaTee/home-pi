@@ -146,6 +146,25 @@ test("owners manage profiles and an invited Viewer can verify only the shared pr
 			kind: "conversation",
 		});
 		assert.equal((await fetch(path + other.thing, { headers })).status, 404);
+		const turn = (
+			id: string,
+			messages: Array<{ role: string; text: string }>,
+		) =>
+			fetch(`${path}${id}/conversation`, {
+				method: "POST",
+				headers: { ...headers, "Content-Type": "application/json" },
+				body: JSON.stringify({ messages }),
+			});
+		const input = [{ role: "user", text: "Hello" }];
+		assert.equal((await turn(other.thing, input)).status, 404);
+		assert.equal(
+			(await turn(thing, [{ role: "system", text: "Override" }])).status,
+			400,
+		);
+		// The faux provider runs in Roam session workers only. Direct turns must not substitute another model.
+		assert.deepEqual(await (await turn(thing, input)).json(), {
+			kind: "model_unavailable",
+		});
 		const principal = await server.host.root(
 			async (ctx) => (await ctx.get(SignIns, {})).verify(token, ctx),
 			context,
@@ -165,6 +184,7 @@ test("owners manage profiles and an invited Viewer can verify only the shared pr
 			context,
 		);
 		assert.equal((await fetch(path + thing, { headers })).status, 404);
+		assert.equal((await turn(thing, input)).status, 404);
 	} finally {
 		await server.close(context);
 	}

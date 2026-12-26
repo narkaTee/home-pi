@@ -6,6 +6,7 @@ import {
 	method,
 	nul,
 	obj,
+	oneOf,
 	type Static,
 	str,
 	union,
@@ -41,8 +42,26 @@ export const ProfileValue = obj({
 	settings: union([ProfileSettings, nul()]),
 });
 
+export const ConversationInput = obj({
+	messages: arr(
+		obj({
+			role: oneOf("user", "assistant"),
+			text: str({ min: 1, max: 8_000 }),
+		}),
+		{ min: 1, max: 25 },
+	),
+});
+
+export const ConversationAnswer = union([
+	obj({ kind: lit("reply"), text: str() }),
+	obj({
+		kind: oneOf("not_configured", "model_unavailable", "provider_failed"),
+	}),
+]);
+export type ConversationAnswer = Static<typeof ConversationAnswer>;
+
 export const Profile = profilesPlugin.thing("profile", {
-	version: 2,
+	version: 3,
 	make: { atLeast: admin, for: "people" },
 	placeAtLeast: admin,
 	input: obj({}),
@@ -50,6 +69,7 @@ export const Profile = profilesPlugin.thing("profile", {
 	methods: {
 		save: method(obj({ revision: int({ min: 0 }), settings: ProfileSettings })),
 		imageModels: method(obj({}), arr(TypedProviderRows)),
+		converse: method(ConversationInput, ConversationAnswer),
 		describe: method(obj({}), obj({ kind: union([ProfileKind, nul()]) })),
 	},
 	ticks: {
@@ -57,7 +77,7 @@ export const Profile = profilesPlugin.thing("profile", {
 			atLeast: viewer,
 			for: "people",
 			label: messages.message("connect"),
-			gives: ["describe"],
+			gives: ["describe", "converse"],
 		},
 		read: {
 			atLeast: admin,

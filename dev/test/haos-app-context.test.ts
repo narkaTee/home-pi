@@ -17,6 +17,7 @@ test("HAOS staging includes the Supervisor build inputs but not local runtime da
 		"apps/home-pi/config.yaml",
 		"apps/home-pi/src/index.ts",
 		"apps/home-pi/dist/index.js",
+		"apps/home-pi-roam/config.yaml",
 		"apps/pi-server/data/session.jsonl",
 		"packages/pi-runtime/src/index.ts",
 		"packages/pi-runtime/node_modules/dependency/index.js",
@@ -56,6 +57,7 @@ test("HAOS staging includes the Supervisor build inputs but not local runtime da
 	for (const path of [
 		"apps/home-pi/config.yaml",
 		"apps/home-pi/dist",
+		"apps/home-pi-roam/config.yaml",
 		"apps/pi-server/data",
 		"packages/pi-runtime/node_modules",
 		"packages/pi-web/dist",

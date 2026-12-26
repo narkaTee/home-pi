@@ -18,8 +18,10 @@ export function stageHaosApp(root: string, context: string) {
 				const name = basename(path);
 				if (name === "node_modules" || name === "dist") return false;
 				if (directory === "apps" && name === "data") return false;
-				// Supervisor reads only the root add-on manifest.
-				return path !== join(root, "apps", "home-pi", "config.yaml");
+				// Supervisor scans nested directories for add-on manifests, too.
+				return !["home-pi", "home-pi-roam"].some(
+					(app) => path === join(root, "apps", app, "config.yaml"),
+				);
 			},
 		});
 	}

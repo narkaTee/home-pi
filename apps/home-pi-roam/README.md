@@ -1,6 +1,6 @@
 # home-pi-roam
 
-Runs Pi Roam alongside the original [home-pi app](../home-pi/) in the local HAOS development VM. It does not provide Home Assistant conversation or AI Task entities yet.
+Runs Pi Roam alongside the original [home-pi app](../home-pi/) in the local HAOS development VM. It supports text conversations through Home Pi Profiles. AI Tasks are not runnable yet.
 
 ## Run it
 
@@ -16,6 +16,6 @@ Roam's instance and vault data persist under `/data/state`. The app runs Roam as
 
 The image loads bundled plugins from `plugins/` as required by Roam's device policy. Rebuild the app to update them.
 
-[Home Pi Profiles](plugins/profiles/) adds the **Home Pi Profile** kind. In Roam, open **Global Settings → New here → Home Pi Profile**, name it, and configure it in Settings using Roam's providers. You can also create it in an existing workspace. The plugin supports profile-scoped invitations and verification, but does not run conversations or AI Tasks yet.
+[Home Pi Profiles](plugins/profiles/) adds the **Home Pi Profile** kind. In Roam, open **Global Settings → New here → Home Pi Profile**, name it, and configure it in Settings using Roam's providers. You can also create it in an existing workspace. The plugin supports profile-scoped invitations and verification, and runs text-only conversations. AI Tasks are not runnable yet.
 
 The pinned npm runtime and lockfile live under `runtime/`, separate from the original Home Pi workspace.
