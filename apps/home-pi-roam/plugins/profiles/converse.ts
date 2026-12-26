@@ -21,13 +21,15 @@ import {
 	type Message,
 	normalizeContext,
 } from "@earendil-works/pi-roam/v1/server";
+import type { AssistBridge } from "./assist-socket.ts";
 import type {
 	ConversationAnswer,
 	ConversationInput,
 	ProfileSettings,
 } from "./contract.ts";
+import { runAssist } from "./run-assist.ts";
 
-/** Complete a text-only turn. No session is made and no tools or provider options come from the caller. */
+/** Run the profile’s model with the tools offered for this Assist request. */
 export async function converse(
 	workspace: WorkspaceId,
 	thing: ThingId,
@@ -35,6 +37,7 @@ export async function converse(
 	input: Static<typeof ConversationInput>,
 	holdProvider: InterfaceHolder<typeof ModelProvider>,
 	ctx: Ctx<PiRoamPrincipal>,
+	assist: AssistBridge,
 ): Promise<ConversationAnswer> {
 	if (settings?.kind !== "conversation") return { kind: "not_configured" };
 	const choice = settings.model;
@@ -99,29 +102,33 @@ export async function converse(
 						},
 					},
 		);
-		const answer = await provider
-			.streamSimple(
-				{ ...model, baseUrl: baseUrl ?? model.baseUrl },
-				normalizeContext({ systemPrompt: settings.instructions, messages }),
-				{
-					apiKey,
-					headers,
-					env,
-					reasoning: level === "off" ? undefined : level,
-					signal,
-					maxTokens: 1024,
-				},
-			)
-			.result();
-		if (answer.stopReason !== "stop" && answer.stopReason !== "length")
-			return { kind: "provider_failed" };
-		const text = answer.content
-			.flatMap((part) => (part.type === "text" ? [part.text] : []))
-			.join("")
-			.trim();
-		return text ? { kind: "reply", text } : { kind: "provider_failed" };
+		const systemPrompt = [settings.instructions, assist.prompt].join("\n\n");
+		return runAssist({
+			messages,
+			assist,
+			signal,
+			step: (messages, signal) =>
+				provider
+					.streamSimple(
+						{ ...model, baseUrl: baseUrl ?? model.baseUrl },
+						normalizeContext({
+							systemPrompt,
+							messages: [...messages],
+							tools: assist.tools,
+						}),
+						{
+							apiKey,
+							headers,
+							env,
+							reasoning: level === "off" ? undefined : level,
+							signal,
+							maxTokens: 1024,
+						},
+					)
+					.result(),
+		});
 	} catch {
-		// Provider and transport exceptions can contain credential values; none leave Roam.
+		// Provider setup errors can contain credential values; none leave Roam.
 		return { kind: "model_unavailable" };
 	}
 }

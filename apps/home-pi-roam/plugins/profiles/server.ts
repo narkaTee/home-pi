@@ -1,9 +1,11 @@
 import {
 	checkValue,
 	defineFacet,
+	int,
 	invalid,
 	isChordError,
-	type Static,
+	method,
+	obj,
 	ThingId,
 	until,
 	WorkspaceId,
@@ -15,13 +17,19 @@ import {
 } from "@earendil-works/pi-roam/v1/providers";
 import {
 	Http,
-	type HttpRouteOptions,
+	type HttpRoute,
 	ServerRuntime,
 	thingAs,
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
+import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import {
-	type ConversationAnswer,
+	type AssistBridge,
+	assistSocket,
+	MAX_ASSIST_FRAME_BYTES,
+} from "./assist-socket.ts";
+import {
+	ConversationAnswer,
 	ConversationInput,
 	Profile,
 	ProfileValue,
@@ -39,58 +47,152 @@ const Settings = profilesPlugin.thingValue(Profile, "settings", {
 const PROFILE_PATH = "/x/home-pi/profiles/:workspace/:thing";
 const hidden = { kind: "error", status: 404 } as const;
 
-function profileRoute(action: "describe" | "converse"): HttpRouteOptions {
-	return {
-		handler: async (request, ctx) => {
-			const { workspace, thing } = request.params;
-			if (
-				!workspace ||
-				!thing ||
-				checkValue(WorkspaceId, workspace) ||
-				checkValue(ThingId, thing)
-			)
-				return hidden;
-			try {
-				const ref = await ctx.get(Profile.contract, {
-					workspace: workspace as WorkspaceId,
-					thing: thing as ThingId,
-				});
-				const connect = withTicks(ref, "connect");
-				if (!connect) return hidden;
-				if (action === "describe") {
-					const { kind } = await connect.describe({}, ctx);
-					const name = await until(ref.name, () => true, ctx);
-					return { kind: "json", value: { name, kind } };
-				}
-				const input: unknown = await request.json();
-				if (checkValue(ConversationInput, input) !== undefined)
-					return { kind: "error", status: 400 };
-				const body = input as Static<typeof ConversationInput>;
-				if (body.messages.at(-1)?.role !== "user")
-					return { kind: "error", status: 400 };
-				const answer = await connect.converse(body, ctx);
-				return {
-					kind: "json",
-					value: answer,
-					headers: { "Cache-Control": "no-store" },
-				};
-			} catch (error) {
-				if (
-					isChordError(error) &&
-					(error.code === "forbidden" || error.code === "invalid")
-				)
-					return hidden;
-				throw error;
-			}
-		},
-	};
+function profileTarget({
+	workspace,
+	thing,
+}: Record<string, string>):
+	| { workspace: WorkspaceId; thing: ThingId }
+	| undefined {
+	if (
+		!workspace ||
+		!thing ||
+		checkValue(WorkspaceId, workspace) ||
+		checkValue(ThingId, thing)
+	)
+		return;
+	return { workspace: workspace as WorkspaceId, thing: thing as ThingId };
 }
 
+const describeProfile: HttpRoute = async (request, ctx) => {
+	const target = profileTarget(request.params);
+	if (!target) return hidden;
+	try {
+		const ref = await ctx.get(Profile.contract, target);
+		const connect = withTicks(ref, "connect");
+		if (!connect) return hidden;
+		const { kind } = await connect.describe({}, ctx);
+		const name = await until(ref.name, () => true, ctx);
+		return {
+			kind: "json",
+			value: { name, kind },
+			headers: { "Cache-Control": "no-store" },
+		};
+	} catch (error) {
+		if (
+			isChordError(error) &&
+			(error.code === "forbidden" || error.code === "invalid")
+		)
+			return hidden;
+		throw error;
+	}
+};
+
+const RunAssist = profilesPlugin.local("assist-run", {
+	version: 1,
+	params: {},
+	members: {
+		run: method(
+			obj({
+				workspace: WorkspaceId,
+				thing: ThingId,
+				input: ConversationInput,
+				id: int(),
+			}),
+			ConversationAnswer,
+		),
+	},
+});
+
 export default defineFacet((host, self) => {
+	let nextRun = 0;
+	const bridges = new Map<number, AssistBridge>();
+	host.serve(RunAssist, (_params, self) => {
+		const runtime = self.registry(ServerRuntime);
+		const holdProvider = thingAs(self, ModelProvider);
+		return {
+			run: ({ workspace, thing, input, id }, ctx) =>
+				runtime.value.host.root(async (root) => {
+					const bridge = bridges.get(id);
+					if (!bridge) return { kind: "provider_failed" } as const;
+					const read = withTicks(
+						await root.get(Profile.contract, { workspace, thing }),
+						"read",
+					);
+					if (!read) return { kind: "not_configured" } as const;
+					const { settings } = await until(read.profile, () => true, root);
+					return converse(
+						workspace,
+						thing,
+						settings,
+						input,
+						holdProvider,
+						root,
+						bridge,
+					);
+				}, ctx),
+		};
+	});
 	self.contribute(Http, {
+		maxPayload: MAX_ASSIST_FRAME_BYTES,
+		sockets: {
+			[`${PROFILE_PATH}/conversation/ws`]: (socket, request, ctx) => {
+				const target = profileTarget(request.params);
+				const token = /^Bearer ([^\s]+)$/i.exec(
+					request.headers.get("authorization") ?? "",
+				)?.[1];
+				const principal = ctx.principal;
+				if (
+					!target ||
+					!token ||
+					principal?.kind !== "person" ||
+					!principal.signIn
+				) {
+					socket.close(1008, "Profile unavailable");
+					return;
+				}
+				const lifetime = AbortSignal.any([
+					AbortSignal.timeout(85_000),
+					...(ctx.abortSignal ? [ctx.abortSignal] : []),
+				]);
+				const checkAccess = async () => {
+					const current = await (await ctx.get(SignIns, {})).verify(token, ctx);
+					if (
+						current?.kind !== "person" ||
+						current.person !== principal.person ||
+						current.signIn !== principal.signIn
+					) {
+						throw invalid("args", "Profile unavailable");
+					}
+					const ref = await ctx.get(Profile.contract, target);
+					const connect = withTicks(ref, "connect");
+					if (!connect) throw invalid("args", "Profile unavailable");
+					return connect.describe({}, ctx);
+				};
+				return assistSocket(socket, lifetime, async (input, bridge) => {
+					if ((await checkAccess()).kind !== "conversation")
+						return { kind: "not_configured" };
+					const id = ++nextRun;
+					bridges.set(id, {
+						...bridge,
+						call: async (name, args, signal) => {
+							if ((await checkAccess()).kind !== "conversation")
+								throw invalid("args", "Profile unavailable");
+							return bridge.call(name, args, signal);
+						},
+					});
+					try {
+						return await (await ctx.get(RunAssist, {})).run(
+							{ ...target, id, input },
+							ctx,
+						);
+					} finally {
+						bridges.delete(id);
+					}
+				});
+			},
+		},
 		routes: {
-			[`GET ${PROFILE_PATH}`]: profileRoute("describe"),
-			[`POST ${PROFILE_PATH}/conversation`]: profileRoute("converse"),
+			[`GET ${PROFILE_PATH}`]: describeProfile,
 		},
 	});
 	thingServer(host, Profile, {
@@ -98,19 +200,8 @@ export default defineFacet((host, self) => {
 		implement: ({ thing, workspace, self }) => {
 			const profile = Settings.at(self, thing);
 			const runtime = self.registry(ServerRuntime);
-			const holdProvider = thingAs(self, ModelProvider);
 			return {
 				profile: () => profile.value,
-				converse: async (input, ctx): Promise<ConversationAnswer> => {
-					if (input.messages.at(-1)?.role !== "user")
-						throw invalid("args", "Expected a final user message.");
-					const { settings } = await until(profile.value, () => true, ctx);
-					return runtime.value.host.root(
-						(root) =>
-							converse(workspace, thing, settings, input, holdProvider, root),
-						ctx,
-					);
-				},
 				describe: async (_args, ctx) => ({
 					kind:
 						(await until(profile.value, () => true, ctx)).settings?.kind ??

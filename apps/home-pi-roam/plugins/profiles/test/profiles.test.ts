@@ -18,6 +18,7 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
+import { WebSocket } from "ws";
 import { Profile } from "../contract.ts";
 
 const plugin = fileURLToPath(new URL("../", import.meta.url));
@@ -146,25 +147,56 @@ test("owners manage profiles and an invited Viewer can verify only the shared pr
 			kind: "conversation",
 		});
 		assert.equal((await fetch(path + other.thing, { headers })).status, 404);
-		const turn = (
-			id: string,
-			messages: Array<{ role: string; text: string }>,
-		) =>
-			fetch(`${path}${id}/conversation`, {
-				method: "POST",
-				headers: { ...headers, "Content-Type": "application/json" },
-				body: JSON.stringify({ messages }),
-			});
 		const input = [{ role: "user", text: "Hello" }];
-		assert.equal((await turn(other.thing, input)).status, 404);
-		assert.equal(
-			(await turn(thing, [{ role: "system", text: "Override" }])).status,
-			400,
-		);
-		// The faux provider runs in Roam session workers only. Direct turns must not substitute another model.
-		assert.deepEqual(await (await turn(thing, input)).json(), {
-			kind: "model_unavailable",
+		const socketRun = (
+			id: string,
+			messages = input,
+			beforeSend?: () => Promise<unknown>,
+		) =>
+			new Promise<{ answer?: unknown; code: number }>((resolve, reject) => {
+				const socket = new WebSocket(
+					`${path.replace("http:", "ws:")}${id}/conversation/ws`,
+					{ headers, handshakeTimeout: 5000 },
+				);
+				const timer = setTimeout(() => socket.terminate(), 5000);
+				let answer: unknown;
+				socket.once("open", () => {
+					void Promise.resolve(beforeSend?.())
+						.then(() => {
+							socket.send(
+								JSON.stringify({
+									kind: "run",
+									messages,
+									prompt: "",
+									tools: [],
+								}),
+							);
+						})
+						.catch(reject);
+				});
+				socket.once("message", (frame) => {
+					answer = JSON.parse(frame.toString());
+				});
+				socket.once("error", reject);
+				socket.once("close", (code) => {
+					clearTimeout(timer);
+					resolve({ answer, code });
+				});
+			});
+		assert.deepEqual(await socketRun(thing), {
+			answer: { kind: "model_unavailable" },
+			code: 1005,
 		});
+		assert.equal((await socketRun(other.thing)).code, 1008);
+		assert.equal(
+			(await socketRun(thing, [{ role: "system", text: "Override" }])).code,
+			1008,
+		);
+		assert.equal(
+			(await fetch(`${path}${thing}/conversation`, { method: "POST", headers }))
+				.status,
+			404,
+		);
 		const principal = await server.host.root(
 			async (ctx) => (await ctx.get(SignIns, {})).verify(token, ctx),
 			context,
@@ -184,7 +216,34 @@ test("owners manage profiles and an invited Viewer can verify only the shared pr
 			context,
 		);
 		assert.equal((await fetch(path + thing, { headers })).status, 404);
-		assert.equal((await turn(thing, input)).status, 404);
+		assert.equal((await socketRun(thing)).code, 1008);
+		// Restore the grant, then revoke the sign-in after upgrading but before the run.
+		await share.setRole(
+			{
+				thing,
+				party: { kind: "person", person: principal.person },
+				role: "viewer",
+			},
+			context,
+		);
+		const { signIn } = principal;
+		assert.ok(signIn);
+		assert.equal(
+			(
+				await socketRun(thing, input, () =>
+					server.host.root(async (ctx) => {
+						assert.equal(
+							await (await ctx.get(SignIns, {})).revoke(
+								{ person: principal.person, signIn },
+								ctx,
+							),
+							true,
+						);
+					}, context),
+				)
+			).code,
+			1008,
+		);
 	} finally {
 		await server.close(context);
 	}

@@ -61,7 +61,7 @@ export const ConversationAnswer = union([
 export type ConversationAnswer = Static<typeof ConversationAnswer>;
 
 export const Profile = profilesPlugin.thing("profile", {
-	version: 3,
+	version: 4,
 	make: { atLeast: admin, for: "people" },
 	placeAtLeast: admin,
 	input: obj({}),
@@ -69,7 +69,6 @@ export const Profile = profilesPlugin.thing("profile", {
 	methods: {
 		save: method(obj({ revision: int({ min: 0 }), settings: ProfileSettings })),
 		imageModels: method(obj({}), arr(TypedProviderRows)),
-		converse: method(ConversationInput, ConversationAnswer),
 		describe: method(obj({}), obj({ kind: union([ProfileKind, nul()]) })),
 	},
 	ticks: {
@@ -77,7 +76,7 @@ export const Profile = profilesPlugin.thing("profile", {
 			atLeast: viewer,
 			for: "people",
 			label: messages.message("connect"),
-			gives: ["describe", "converse"],
+			gives: ["describe"],
 		},
 		read: {
 			atLeast: admin,
