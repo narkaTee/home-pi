@@ -3,6 +3,7 @@ import { profilesPlugin } from "./plugin.ts";
 export const messages = profilesPlugin.messages({
 	en: {
 		profile: "Home Pi Profile",
+		assistWorkspace: "Home Pi",
 		connect: "Connect to this profile",
 		read: "Read profile",
 		edit: "Edit profile",

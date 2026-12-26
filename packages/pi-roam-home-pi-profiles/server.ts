@@ -1,5 +1,6 @@
 import {
 	allow,
+	BACKGROUND_CONTEXT,
 	checkValue,
 	constant,
 	defineFacet,
@@ -14,6 +15,7 @@ import {
 	ThingId,
 	until,
 	WorkspaceId,
+	withAbortSignal,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
@@ -21,15 +23,22 @@ import {
 	Http,
 	type HttpRoute,
 	ServerRuntime,
+	Things,
 	thingServer,
+	workspaceServer,
 } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
+import {
+	assistSessionCreator,
+	findOrCreateAssistWorkspace,
+} from "./assist-sessions.ts";
 import {
 	type AssistBridge,
 	assistSocket,
 	MAX_ASSIST_FRAME_BYTES,
 } from "./assist-socket.ts";
 import {
+	AssistWorkspace,
 	ConversationAnswer,
 	ConversationInput,
 	Profile,
@@ -116,6 +125,7 @@ const RunAssist = profilesPlugin.local("assist-run", {
 });
 
 export default defineFacet((host, self) => {
+	workspaceServer(host, AssistWorkspace, {});
 	let nextRun = 0;
 	const bridges = new Map<
 		number,
@@ -155,6 +165,13 @@ export default defineFacet((host, self) => {
 	host.serve(RunAssist, (_params, self) => {
 		const runtime = self.registry(ServerRuntime);
 		const conversations = self.table(AssistConversations);
+		// Shared setup must not be cancelled by one of the waiting turns.
+		const createSession = assistSessionCreator((parent) =>
+			runtime.value.host.root(
+				(root) => findOrCreateAssistWorkspace(parent, root),
+				withAbortSignal(AbortSignal.timeout(30_000), BACKGROUND_CONTEXT),
+			),
+		);
 		return {
 			run: ({ workspace, thing, input, id }, ctx) =>
 				runtime.value.host.root(async (root) => {
@@ -178,13 +195,24 @@ export default defineFacet((host, self) => {
 						root,
 						turn.assist,
 						leases,
-						existing?.session,
-						key &&
-							((session, bounded) =>
-								self.tx(
-									(tx) => tx.put(conversations, { ...key, session }),
+						{
+							existing: existing?.session,
+							create: async (model, firstMessage, bounded) => {
+								const session = await createSession(
+									workspace,
+									model,
+									firstMessage,
+									await root.get(Things, {}),
 									bounded,
-								)),
+								);
+								if (key)
+									await self.tx(
+										(tx) => tx.put(conversations, { ...key, session }),
+										bounded,
+									);
+								return session;
+							},
+						},
 					);
 				}, ctx),
 		};

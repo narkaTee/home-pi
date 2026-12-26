@@ -22,6 +22,11 @@ import {
 import { messages } from "./messages.ts";
 import { profilesPlugin } from "./plugin.ts";
 
+export const AssistWorkspace = profilesPlugin.workspace("assist-workspace", {
+	leaf: false,
+	input: obj({}),
+});
+
 const ImageModel = obj({ provider: ProviderId, model: ModelId });
 const ChatFields = { model: ModelChoice, instructions: str({ max: 8_000 }) };
 

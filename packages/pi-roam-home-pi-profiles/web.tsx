@@ -12,6 +12,7 @@ import type {
 } from "@earendil-works/pi-roam/v1/providers";
 import {
 	ErrorLine,
+	FolderIcon,
 	type MakeProps,
 	SettingsIcon,
 	type ThingSettingsProps,
@@ -20,18 +21,23 @@ import {
 	useComponent,
 	useMakeState,
 	useMessages,
+	workspacePage,
 } from "@earendil-works/pi-roam/v1/web";
 import {
 	ModelPicker,
 	useSessionModels,
 } from "@earendil-works/pi-roam/v1/web/providers";
 import { useState } from "react";
-import { Profile, type ProfileSettings } from "./contract.ts";
+import { AssistWorkspace, Profile, type ProfileSettings } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 const PROFILE_READ = ["profile"] as const;
 
 export default defineFacet((_host, self) => {
+	workspacePage(self, AssistWorkspace, {
+		title: messages.message("assistWorkspace"),
+		icon: FolderIcon,
+	});
 	thingPage(self, Profile, {
 		title: messages.message("profile"),
 		icon: SettingsIcon,

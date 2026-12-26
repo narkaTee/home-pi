@@ -5,7 +5,11 @@ import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { converse } from "../converse.ts";
 import { sessionAssist } from "../session-assist.ts";
 import { assistOffer, runAssist } from "./support/assist-client.ts";
-import { assistSessions, transcript } from "./support/assist-sessions.ts";
+import {
+	assistGroup,
+	assistSessions,
+	transcript,
+} from "./support/assist-sessions.ts";
 import {
 	conversationSettings,
 	createConversationProfile,
@@ -46,7 +50,7 @@ test("orchestration reports when the saved model is no longer offered", async (t
 					call: () => assert.fail("no tools offered"),
 				},
 				sessionAssist(),
-				undefined,
+				{ create: () => assert.fail("no session should be created") },
 			),
 		env.context,
 	);
@@ -78,6 +82,7 @@ test("follow-ups reuse a private native session without replaying prior history"
 	assert.equal(sessions.length, 1);
 	const [session] = sessions;
 	assert.ok(session);
+	assert.equal(session.name, "Earlier question.");
 	assert.equal(session.presence.kind, "present");
 	assert.equal(session.presence.access.private, true);
 	const sessionId = session.workspace as SessionId;
@@ -101,8 +106,11 @@ test("follow-ups reuse a private native session without replaying prior history"
 
 	assert.deepEqual(followUp.reply, { kind: "reply", text: "Follow-up reply." });
 	assert.deepEqual(
-		(await assistSessions(env, 1)).map(({ workspace }) => workspace),
-		[sessionId],
+		(await assistSessions(env, 1)).map(({ workspace, name }) => ({
+			workspace,
+			name,
+		})),
+		[{ workspace: sessionId, name: "Earlier question." }],
 	);
 	const continued = JSON.stringify(
 		await transcript(env, sessionId, "Follow-up reply."),
@@ -112,6 +120,37 @@ test("follow-ups reuse a private native session without replaying prior history"
 		continued.match(/Prior dialogue/g)?.length,
 		initial.match(/Prior dialogue/g)?.length,
 		"only the initial turn imports history",
+	);
+});
+
+test("simultaneous first turns from different profiles share one Home Pi workspace", async (t) => {
+	const env = await createRoamFixture(t);
+	const inputs = [
+		{
+			text: "  Check the\n kitchen lights tonight  ",
+			name: "Check the kitchen li",
+		},
+		{ text: "How is the weather?", name: "How is the weather?" },
+	];
+	const profiles = [];
+	for (const { text } of inputs) {
+		const profile = await createConversationProfile(env, ["Done."]);
+		const { headers } = await pairProfile(env, profile.thing);
+		profiles.push({
+			url: profile.socketUrl,
+			headers,
+			offer: assistOffer({ messages: [{ role: "user", text }] }),
+		});
+	}
+
+	const results = await Promise.all(profiles.map(runAssist));
+	for (const { reply } of results)
+		assert.deepEqual(reply, { kind: "reply", text: "Done." });
+	const group = await assistGroup(env);
+	assert.equal(group.name, "Home Pi");
+	assert.deepEqual(
+		(await assistSessions(env, 2)).map(({ name }) => name).sort(),
+		inputs.map(({ name }) => name).sort(),
 	);
 });
 

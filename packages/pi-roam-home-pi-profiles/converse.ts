@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+	type Context,
 	type Ctx,
 	type PiRoamPrincipal,
 	type SessionId,
@@ -11,16 +12,14 @@ import {
 	withAbortSignal,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
-import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
-import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import type { AssistBridge } from "./assist-socket.ts";
 import type {
 	ConversationAnswer,
 	ConversationInput,
 	ProfileSettings,
 } from "./contract.ts";
-import { profilesPlugin } from "./plugin.ts";
 import type { sessionAssist } from "./session-assist.ts";
 import { AssistSession } from "./session-contract.ts";
 
@@ -33,11 +32,17 @@ export async function converse(
 	ctx: Ctx<PiRoamPrincipal>,
 	assist: AssistBridge,
 	leases: ReturnType<typeof sessionAssist>,
-	existing: SessionId | undefined,
-	remember?: (
-		session: SessionId,
-		context: ReturnType<typeof withAbortSignal>,
-	) => Promise<unknown>,
+	{
+		existing,
+		create,
+	}: {
+		existing?: SessionId;
+		create: (
+			model: ModelChoice,
+			firstMessage: string,
+			context: Context,
+		) => Promise<SessionId>;
+	},
 ): Promise<ConversationAnswer> {
 	if (settings?.kind !== "conversation") return { kind: "not_configured" };
 	const signal = AbortSignal.any([
@@ -66,22 +71,14 @@ export async function converse(
 		)
 			return { kind: "model_unavailable" };
 		if (signal.aborted) return { kind: "provider_failed" };
-		let session = existing;
-		if (!session) {
-			const created = await makeWorkspace(
-				await ctx.get(Things, {}),
-				SessionWorkspace,
-				{
-					workspace,
-					name: "Home Pi Assist",
-					input: { model, shared: false, location: null },
-					by: { kind: "plugin", plugin: profilesPlugin.name },
-				},
+		const session =
+			existing ??
+			(await create(
+				model,
+				input.messages.find(({ role }) => role === "user")?.text ??
+					current.text,
 				bounded,
-			);
-			session = created.workspace as SessionId;
-			await remember?.(session, bounded);
-		}
+			));
 		const request = randomUUID();
 		lease = leases.open(session, request, assist, signal);
 		if (!lease) return { kind: "provider_failed" };
