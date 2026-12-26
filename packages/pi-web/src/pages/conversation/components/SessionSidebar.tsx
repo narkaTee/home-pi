@@ -17,6 +17,7 @@ export default function SessionSidebar(props: {
 	onNewImage: () => void;
 	onOpen: (id: string) => void;
 }) {
+	const startLabel = () => (props.imageEnabled ? "New image" : "New session");
 	const canStart = () =>
 		props.connected &&
 		!props.working &&
@@ -29,6 +30,7 @@ export default function SessionSidebar(props: {
 				<button
 					type="button"
 					class="secondary session-start"
+					aria-label={startLabel()}
 					disabled={!canStart()}
 					onClick={() => {
 						if (canStart())
@@ -45,10 +47,12 @@ export default function SessionSidebar(props: {
 					>
 						<path d="M12 5v14M5 12h14" />
 					</svg>
-					<span class="session-start-label">
-						<span>{props.imageEnabled ? "New image" : "New session"}</span>
-						<span class="session-start-sizer" aria-hidden="true">
+					<span class="session-start-label" aria-hidden="true">
+						<span data-active={props.imageEnabled ? undefined : ""}>
 							New session
+						</span>
+						<span data-active={props.imageEnabled ? "" : undefined}>
+							New image
 						</span>
 					</span>
 				</button>

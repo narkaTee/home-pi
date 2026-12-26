@@ -234,9 +234,10 @@ h3 {
 }
 .session-start-label > span {
 	grid-area: 1 / 1;
+	opacity: 0;
 }
-.session-start-sizer {
-	visibility: hidden;
+.session-start-label > [data-active] {
+	opacity: 1;
 }
 .profile-list {
 	list-style: none;
@@ -382,6 +383,19 @@ button:disabled {
 	opacity: 0.55;
 	cursor: default;
 }
+@media (prefers-reduced-motion: no-preference) {
+	.session-start {
+		transition:
+			opacity 160ms ease,
+			border-color 160ms ease;
+	}
+	.session-start:disabled {
+		transition-delay: 120ms, 0ms;
+	}
+	.session-start-label > span {
+		transition: opacity 140ms ease;
+	}
+}
 @media (hover: hover) {
 	button:not(:disabled):hover,
 	.button-link:hover,
@@ -508,6 +522,19 @@ button:disabled {
 .conversation-status > *,
 .conversation-status-sizer > * {
 	grid-area: 1 / 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.conversation-status-copy {
+		animation: conversation-status-appear 180ms ease-out;
+	}
+}
+@keyframes conversation-status-appear {
+	from {
+		opacity: 0.65;
+	}
+	to {
+		opacity: 1;
+	}
 }
 .conversation-status-sizer {
 	visibility: hidden;

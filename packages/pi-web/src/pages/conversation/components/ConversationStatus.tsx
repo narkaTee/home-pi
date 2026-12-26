@@ -1,4 +1,11 @@
-import { For } from "solid-js";
+import {
+	createEffect,
+	createSignal,
+	For,
+	onCleanup,
+	Show,
+	untrack,
+} from "solid-js";
 import type { ConversationOperationStatus } from "../conversation-state";
 
 export type ConversationStatusKind =
@@ -26,20 +33,64 @@ const statusCopy: Record<ConversationStatusKind, string> = {
 	generatingImage: "Generating image…",
 };
 const reservedStatuses = Object.values(statusCopy);
+const transientDelay = 140;
+const minimumVisibleTime = 500;
+
+function warning(kind: ConversationStatusKind) {
+	return kind === "modelUnavailable" || kind === "modelAmbiguous";
+}
+
+function immediate(kind: ConversationStatusKind) {
+	return kind === "checkingModel" || warning(kind);
+}
+
+function transient(kind: ConversationStatusKind) {
+	return kind !== "idle" && kind !== "turnStopped" && !immediate(kind);
+}
 
 export default function ConversationStatus(props: {
 	kind: ConversationStatusKind;
 }) {
+	const kind = untrack(() => props.kind);
+	const initial = transient(kind) ? "idle" : kind;
+	const [visible, setVisible] = createSignal<ConversationStatusKind>(initial);
+	let current: ConversationStatusKind = initial;
+	let shownAt = Date.now();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
+	createEffect(
+		() => props.kind,
+		(next) => {
+			clearTimeout(timer);
+			if (next === current) return;
+			const show = () => {
+				current = next;
+				shownAt = Date.now();
+				setVisible(next);
+			};
+			if (immediate(next)) {
+				show();
+				return;
+			}
+			const remaining =
+				current === "idle" ? 0 : minimumVisibleTime - (Date.now() - shownAt);
+			const delay = Math.max(remaining, transient(next) ? transientDelay : 0);
+			if (delay > 0) timer = setTimeout(show, delay);
+			else show();
+		},
+	);
+	onCleanup(() => clearTimeout(timer));
+
 	const tone = () =>
-		props.kind === "idle"
-			? "idle"
-			: props.kind === "modelUnavailable" || props.kind === "modelAmbiguous"
-				? "warning"
-				: "info";
+		visible() === "idle" ? "idle" : warning(visible()) ? "warning" : "info";
 	return (
 		<div class="conversation-status">
 			<p role="status" aria-atomic="true" data-tone={tone()}>
-				{statusCopy[props.kind]}
+				<Show when={visible()} keyed>
+					{(kind) => (
+						<span class="conversation-status-copy">{statusCopy[kind]}</span>
+					)}
+				</Show>
 			</p>
 			<div class="conversation-status-sizer" aria-hidden="true">
 				<For each={reservedStatuses}>{(copy) => <span>{copy}</span>}</For>

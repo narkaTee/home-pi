@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@solidjs/testing-library";
+import { fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { expect, test } from "vitest";
 import { cleanUpWebTests, renderApp } from "../../test-utils/render-app";
@@ -107,6 +107,43 @@ test("generates an image and opens its read-only history without starting a chat
 	expect(
 		screen.queryByRole("region", { name: "Image task transcript" }),
 	).not.toBeInTheDocument();
+});
+
+test("shows capability checking on fast switches between chat and image profiles", async () => {
+	renderApp("#/", {
+		profiles: [
+			{ id: "default", name: "Conversation" },
+			{ id: "image", name: "AI Task Image" },
+		],
+		capabilities: {
+			image: {
+				status: "ready",
+				capabilities: { chat: false, generateImage: true, imageInput: false },
+			},
+		},
+	});
+	const status = within(
+		screen.getByRole("region", { name: "Conversation" }),
+	).getByRole("status");
+	const profile = screen.getByLabelText("Profile");
+	const idle = "Start a session or pick up an earlier conversation.";
+	const checking = "Checking profile capabilities…";
+	await waitFor(() =>
+		expect(screen.getByRole("button", { name: "New session" })).toBeEnabled(),
+	);
+	await screen.findByRole("option", { name: "AI Task Image" });
+	await waitFor(() => expect(status).toHaveTextContent(idle));
+
+	fireEvent.change(profile, { target: { value: "image" } });
+	await screen.findByLabelText("Image instructions");
+	expect(status).toHaveTextContent(checking);
+	await waitFor(() => expect(status).toHaveTextContent(idle));
+
+	fireEvent.change(profile, { target: { value: "default" } });
+	await waitFor(() =>
+		expect(screen.getByRole("button", { name: "New session" })).toBeEnabled(),
+	);
+	expect(status).toHaveTextContent(checking);
 });
 
 test("selects the first available profile when there is no default profile", async () => {
