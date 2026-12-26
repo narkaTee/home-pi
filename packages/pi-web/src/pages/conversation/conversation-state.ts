@@ -49,6 +49,9 @@ function encodeImage(file: File): Promise<TurnImage> {
 export function createConversationState() {
 	const [profile, setProfile] = createSignal("default");
 	const [session, setSession] = createSignal<string>();
+	const [sessionKind, setSessionKind] = createSignal<
+		"chat" | NonNullable<Snapshot["kind"]>
+	>();
 	const [sessions, setSessions] = createSignal<SessionSummary[]>([]);
 	const [messages, setMessages] = createSignal<Message[]>([]);
 	const [partial, setPartial] = createSignal<Message>();
@@ -61,7 +64,7 @@ export function createConversationState() {
 	>("connecting");
 	const [working, setWorking] = createSignal(false);
 	const [busy, setBusy] = createSignal(false);
-	const [readOnly, setReadOnly] = createSignal(false);
+	const readOnly = () => sessionKind() === "image-generation";
 	const [capabilities, setCapabilities] = createSignal<ProfileCapabilities>();
 	const [capabilityError, setCapabilityError] = createSignal("");
 	const [sessionImageInput, setSessionImageInput] = createSignal(false);
@@ -93,16 +96,16 @@ export function createConversationState() {
 	let aborting = false;
 	let generation = 0;
 
-	function select(id?: string) {
+	function select(id?: string, kind?: Snapshot["kind"]) {
 		if (sessionId !== id) setImages([]);
 		sessionId = id;
 		setSession(id);
+		setSessionKind(id === undefined ? undefined : (kind ?? "chat"));
 		setMessages([]);
 		setPartial(undefined);
 		setTools({});
 		setEvents([]);
 		setBusy(false);
-		setReadOnly(false);
 		setSessionImageInput(false);
 		setStatus("");
 	}
@@ -119,8 +122,7 @@ export function createConversationState() {
 			sessionId: id,
 		});
 		if (client !== socket) return;
-		select(id);
-		setReadOnly(snapshot.kind === "image-generation");
+		select(id, snapshot.kind);
 		setSessionImageInput(snapshot.imageInput === true);
 		setMessages(snapshot.messages);
 		setBusy(snapshot.busy);
@@ -464,6 +466,7 @@ export function createConversationState() {
 	return {
 		profile,
 		session,
+		sessionKind,
 		sessions,
 		messages,
 		partial,

@@ -59,8 +59,15 @@ test("generates an image and opens its read-only history without starting a chat
 	flush();
 	fireEvent.click(screen.getByRole("button", { name: "Generate image" }));
 	expect(
-		await screen.findByRole("img", { name: "Attachment" }),
+		await screen.findByRole("img", { name: "Generated result" }),
 	).toBeInTheDocument();
+	const transcript = screen.getByRole("region", {
+		name: "Image task transcript",
+	});
+	expect(transcript).toHaveTextContent("Draw an apple");
+	expect(
+		screen.queryByRole("region", { name: "Transcript" }),
+	).not.toBeInTheDocument();
 	expect(
 		screen.getByText("Image task history is view only."),
 	).toBeInTheDocument();
@@ -75,6 +82,17 @@ test("generates an image and opens its read-only history without starting a chat
 			text: "Draw an apple",
 		}),
 	]);
+
+	// The selected profile is still image-capable, but this saved session is chat.
+	sockets[0].event("session_created", "test", "chat-history");
+	fireEvent.click(await screen.findByRole("button", { name: "chat-history" }));
+	expect(await screen.findByText("Saved history")).toBeInTheDocument();
+	expect(
+		screen.getByRole("region", { name: "Transcript" }),
+	).toBeInTheDocument();
+	expect(
+		screen.queryByRole("region", { name: "Image task transcript" }),
+	).not.toBeInTheDocument();
 });
 
 test("selects the first available profile when there is no default profile", async () => {

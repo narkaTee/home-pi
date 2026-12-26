@@ -29,6 +29,7 @@ export interface TurnImage {
 
 export interface Block {
 	type: string;
+	id?: string;
 	text?: string;
 	thinking?: string;
 	name?: string;

@@ -1,9 +1,11 @@
 import { createEffect, onCleanup, Show } from "solid-js";
 import { useAppContext } from "../../app-context";
+import ChatTranscript from "./components/ChatTranscript";
 import ConversationComposer from "./components/ConversationComposer";
+import ImageTranscript from "./components/ImageTranscript";
+import ImageViewer from "./components/ImageViewer";
 import SessionDiagnostics from "./components/SessionDiagnostics";
 import SessionSidebar from "./components/SessionSidebar";
-import Transcript from "./components/Transcript";
 
 export default function ConversationPage() {
 	const { profiles, conversation: state } = useAppContext();
@@ -130,14 +132,29 @@ export default function ConversationPage() {
 					</header>
 					<Show when={state.session()}>
 						{(sessionId) => (
-							<Transcript
-								messages={state.messages()}
-								partial={state.partial()}
-								tools={state.tools()}
-								imageUrl={(id) =>
-									`api/profiles/${encodeURIComponent(state.profile())}/sessions/${encodeURIComponent(sessionId())}/images/${encodeURIComponent(id)}`
-								}
-							/>
+							<ImageViewer>
+								{(openPreview) => (
+									<Show
+										when={state.sessionKind() === "image-generation"}
+										fallback={
+											<ChatTranscript
+												messages={state.messages()}
+												partial={state.partial()}
+												tools={state.tools()}
+												openPreview={openPreview}
+												imageUrl={(id) =>
+													`api/profiles/${encodeURIComponent(state.profile())}/sessions/${encodeURIComponent(sessionId())}/images/${encodeURIComponent(id)}`
+												}
+											/>
+										}
+									>
+										<ImageTranscript
+											messages={state.messages()}
+											openPreview={openPreview}
+										/>
+									</Show>
+								)}
+							</ImageViewer>
 						)}
 					</Show>
 					<ConversationComposer

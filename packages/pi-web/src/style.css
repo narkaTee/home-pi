@@ -500,6 +500,17 @@ button:disabled {
 	overflow: auto;
 	overscroll-behavior: contain;
 }
+.image-transcript-section {
+	display: grid;
+	gap: 8px;
+	padding: 16px 0;
+}
+.image-transcript-section + .image-transcript-section {
+	border-top: 1px solid var(--border);
+}
+.image-transcript-section h3 {
+	color: var(--accent);
+}
 .chat-message {
 	display: grid;
 	gap: 8px;
@@ -535,6 +546,71 @@ summary {
 	font-weight: 650;
 	overflow-wrap: anywhere;
 }
+.chat-message:has(
+	> :is(.activity-row, .activity-disclosure, .tool-call-block)
+) {
+	row-gap: 0;
+}
+.chat-message:has(> :is(.activity-row, .activity-disclosure, .tool-call-block))
+	> h3 {
+	margin-block-end: 4px;
+}
+.chat-message
+	> :is(.activity-row, .activity-disclosure, .tool-call-block)
+	+ .response-text {
+	margin-block-start: 8px;
+}
+.activity-row {
+	display: grid;
+	grid-template-columns: 16px minmax(0, 1fr) 16px;
+	align-items: center;
+	gap: 8px;
+	min-height: 28px;
+	padding-block: 4px;
+	font-size: 0.875rem;
+	overflow-wrap: anywhere;
+}
+.activity-row code {
+	font-size: 0.8125rem;
+}
+summary.activity-row {
+	list-style: none;
+	border-radius: 4px;
+	color: var(--text);
+	font-weight: 400;
+}
+summary.activity-row::-webkit-details-marker {
+	display: none;
+}
+.activity-icon {
+	width: 16px;
+	height: 16px;
+	color: var(--muted);
+}
+.activity-disclosure[open] > summary .activity-chevron {
+	transform: rotate(90deg);
+}
+.activity-detail {
+	padding-block: 4px 8px;
+	padding-inline-start: 24px;
+}
+@media (hover: hover) {
+	summary.activity-row:hover {
+		background: var(--raised);
+	}
+}
+@media (pointer: coarse) {
+	summary.activity-row {
+		min-height: 44px;
+	}
+}
+.thinking-summary {
+	font-size: 0.875rem;
+}
+.thinking-no-summary {
+	color: var(--muted);
+	font-size: 0.75rem;
+}
 .diagnostics[open] summary {
 	margin-bottom: 8px;
 }
@@ -565,6 +641,35 @@ pre {
 	border: 1px solid var(--border);
 	border-radius: 6px;
 	padding: 12px;
+}
+.activity-detail pre {
+	margin: 0;
+}
+.tool-call-block {
+	min-width: 0;
+}
+.tool-call-values,
+.tool-call-value {
+	display: grid;
+	min-width: 0;
+}
+.tool-call-values {
+	gap: 12px;
+}
+.tool-call-value {
+	gap: 4px;
+	margin: 0;
+}
+.tool-call-value figcaption {
+	color: var(--muted);
+	font-size: 0.875rem;
+	font-weight: 650;
+}
+.tool-call-value pre {
+	font-size: 0.8125rem;
+}
+.tool-call-value pre code {
+	font: inherit;
 }
 .attach-images {
 	margin-inline-end: auto;
@@ -607,6 +712,10 @@ pre {
 	width: fit-content;
 	max-width: 100%;
 	border-radius: 6px;
+}
+.tool-call-image {
+	margin: 8px 0 8px 24px;
+	max-width: calc(100% - 24px);
 }
 .transcript-image {
 	display: block;
