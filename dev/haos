@@ -274,13 +274,9 @@ refresh_store() {
 
 stage_app() {
   local build_context=$1 app_dir=${2:-home_pi}
-  local -a excludes=()
-  if [[ $app_dir == home_pi_roam ]]; then
-    excludes=(--exclude=node_modules --exclude=dist --exclude=data)
-  fi
   # The validated remote path and caller's app directory are expanded on the client.
   # shellcheck disable=SC2029
-  tar "${excludes[@]}" -C "$build_context" -cf - . |
+  tar -C "$build_context" -cf - . |
     vm_ssh "set -eu
       mkdir -p '$REMOTE_DIR'
       stage=\$(mktemp -d '$REMOTE_DIR/.$app_dir.XXXXXX')
@@ -396,7 +392,7 @@ change_roam_app() {
   return 1
 }
 
-sync_roam() {
+sync_roam() (
   [[ $REMOTE_DIR =~ ^/[a-zA-Z0-9_./-]+$ && $REMOTE_DIR != *..* ]] || { echo 'Invalid HAOS_LOCAL_APPS_DIR' >&2; return 1; }
   vm_running || { echo 'Start the VM first.' >&2; return 1; }
   local pid cmdline
@@ -408,7 +404,11 @@ sync_roam() {
   fi
   wait_for 'Home Assistant API' token_ready
 
-  stage_app "$ROOT/apps/home-pi-roam" home_pi_roam
+  local build_context
+  build_context=$(mktemp -d)
+  trap 'rm -rf "$build_context"' EXIT
+  node "$ROOT/dev/helpers/haos-app-context.ts" "$build_context" home-pi-roam-dev
+  stage_app "$build_context" home_pi_roam
   refresh_store
   case $(installed_app local_home_pi_roam) in
     missing) change_roam_app 'ha apps install local_home_pi_roam --no-progress' ;;
@@ -423,7 +423,7 @@ sync_roam() {
   esac
   wait_for 'Pi Roam HTTP' curl -fsS --max-time 3 -o /dev/null "http://127.0.0.1:$ROAM_PORT/"
   echo "Roam: http://127.0.0.1:$ROAM_PORT/ (open the one-time owner link from the Home Pi Roam app log to sign in)."
-}
+)
 
 case ${1:-} in
   setup) setup "${2:-}" ;;

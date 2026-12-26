@@ -1,5 +1,6 @@
-import { cpSync } from "node:fs";
-import { basename, join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Assemble the source tree expected by Supervisor's local add-on build. */
@@ -27,13 +28,59 @@ export function stageHaosApp(root: string, context: string) {
 	}
 }
 
+/** Stage Roam and its plugin without the root npm workspace. */
+export function stageHaosRoamApp(
+	root: string,
+	context: string,
+	{ localProtocol = false } = {},
+) {
+	const profiles = resolve(context, "plugins", "profiles");
+	const options = {
+		recursive: true,
+		verbatimSymlinks: true,
+		filter: (path: string) =>
+			!["node_modules", "dist", "data"].includes(basename(path)),
+	};
+	cpSync(join(root, "apps", "home-pi-roam"), context, options);
+	cpSync(join(root, "packages", "pi-roam-home-pi-profiles"), profiles, options);
+	if (!localProtocol) return;
+
+	const [{ filename }] = JSON.parse(
+		execFileSync(
+			"npm",
+			[
+				"pack",
+				".",
+				"--ignore-scripts",
+				"--json",
+				"--pack-destination",
+				profiles,
+			],
+			{ cwd: join(root, "packages", "protocol"), encoding: "utf8" },
+		),
+	);
+	const file = join(profiles, "package.json");
+	const manifest = JSON.parse(readFileSync(file, "utf8"));
+	manifest.dependencies["@home-pi/protocol"] = `file:./${filename}`;
+	writeFileSync(file, `${JSON.stringify(manifest, null, "\t")}\n`);
+}
+
 if (import.meta.main) {
-	const context = process.argv[2];
-	if (!context) {
-		console.error("Usage: node dev/helpers/haos-app-context.ts BUILD_CONTEXT");
+	const [context, app = "home-pi"] = process.argv.slice(2);
+	if (
+		!context ||
+		!["home-pi", "home-pi-roam", "home-pi-roam-dev"].includes(app)
+	) {
+		console.error(
+			"Usage: node dev/helpers/haos-app-context.ts BUILD_CONTEXT [home-pi|home-pi-roam|home-pi-roam-dev]",
+		);
 		process.exitCode = 2;
 	} else {
 		const root = fileURLToPath(new URL("../../", import.meta.url));
-		stageHaosApp(root, context);
+		if (app === "home-pi") stageHaosApp(root, context);
+		else
+			stageHaosRoamApp(root, context, {
+				localProtocol: app === "home-pi-roam-dev",
+			});
 	}
 }

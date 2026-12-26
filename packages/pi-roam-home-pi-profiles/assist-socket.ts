@@ -1,6 +1,12 @@
-import { checkValue, type Static } from "@earendil-works/pi-roam/v1";
+import type { Static } from "@earendil-works/pi-roam/v1";
 import type { Tool, WebSocketHandle } from "@earendil-works/pi-roam/v1/server";
-import { type ConversationAnswer, ConversationInput } from "./contract.ts";
+import {
+	isRoamAssistRun,
+	isRoamAssistToolResult,
+	type RoamAssistAnswer,
+	type RoamAssistToolCall,
+} from "@home-pi/protocol/roam-assist";
+import type { ConversationAnswer, ConversationInput } from "./contract.ts";
 
 export const MAX_ASSIST_FRAME_BYTES = 256 * 1024;
 
@@ -10,14 +16,10 @@ export type AssistBridge = {
 	signal: AbortSignal;
 	call: (
 		name: string,
-		args: object,
+		args: RoamAssistToolCall["arguments"],
 		signal: AbortSignal,
 	) => Promise<{ data: object; error: boolean }>;
 };
-
-function record(value: unknown): value is Record<string, unknown> {
-	return value !== null && typeof value === "object" && !Array.isArray(value);
-}
 
 /** One run per socket. Only one frame is expected at a time. */
 export async function assistSocket(
@@ -77,41 +79,16 @@ export async function assistSocket(
 	signal.addEventListener("abort", expire, { once: true });
 	try {
 		const frame = await next();
-		if (
-			!record(frame) ||
-			frame.kind !== "run" ||
-			typeof frame.prompt !== "string" ||
-			frame.prompt.length > 48_000 ||
-			!Array.isArray(frame.tools) ||
-			frame.tools.length > 64
-		)
-			throw new Error("Invalid Assist offer");
-		const input = { messages: frame.messages };
-		if (checkValue(ConversationInput, input) !== undefined)
-			throw new Error("Invalid conversation");
-		const body = input as Static<typeof ConversationInput>;
+		if (!isRoamAssistRun(frame)) throw new Error("Invalid Assist offer");
+		const body = { messages: frame.messages };
 		if (body.messages.at(-1)?.role !== "user")
 			throw new Error("Expected final user message");
 		const tools: Tool[] = [];
 		const names = new Set<string>();
-		for (const tool of frame.tools) {
-			if (
-				!record(tool) ||
-				typeof tool.name !== "string" ||
-				!/^ha__[a-zA-Z0-9_-]{1,60}$/.test(tool.name) ||
-				names.has(tool.name) ||
-				typeof tool.description !== "string" ||
-				tool.description.length > 4096 ||
-				!record(tool.parameters) ||
-				tool.parameters.type !== "object"
-			)
-				throw new Error("Invalid Assist tool");
-			names.add(tool.name);
-			tools.push({
-				name: tool.name,
-				description: tool.description,
-				parameters: tool.parameters,
-			});
+		for (const { name, description, parameters } of frame.tools) {
+			if (names.has(name)) throw new Error("Duplicate Assist tool");
+			names.add(name);
+			tools.push({ name, description, parameters });
 		}
 		let count = 0;
 		const answer = await run(body, {
@@ -127,7 +104,7 @@ export async function assistSocket(
 					callId,
 					name,
 					arguments: args,
-				});
+				} satisfies RoamAssistToolCall);
 				if (Buffer.byteLength(outgoing) > MAX_ASSIST_FRAME_BYTES)
 					throw new Error("Assist tool call too large");
 				const waiting = next();
@@ -136,13 +113,7 @@ export async function assistSocket(
 				try {
 					socket.send(outgoing);
 					const result = await waiting;
-					if (
-						!record(result) ||
-						result.kind !== "tool_result" ||
-						result.callId !== callId ||
-						!record(result.data) ||
-						typeof result.error !== "boolean"
-					)
+					if (!isRoamAssistToolResult(result) || result.callId !== callId)
 						throw new Error("Invalid Assist tool result");
 					return { data: result.data, error: result.error };
 				} finally {
@@ -151,7 +122,7 @@ export async function assistSocket(
 			},
 		});
 		if (!requestSignal.aborted && socket.readyState === socket.OPEN)
-			socket.send(JSON.stringify(answer));
+			socket.send(JSON.stringify(answer satisfies RoamAssistAnswer));
 	} catch {
 		if (socket.readyState === socket.OPEN)
 			socket.close(1008, "Assist request rejected");

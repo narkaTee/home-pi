@@ -1,0 +1,53 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"$id": "assist.schema.json",
+	"definitions": {
+		"AssistToolDefinition": {
+			"type": "object",
+			"required": ["name", "description", "parameters"],
+			"properties": {
+				"name": {
+					"type": "string",
+					"pattern": "^[a-zA-Z0-9_-]{1,64}(?![\\s\\S])"
+				},
+				"description": { "type": "string" },
+				"parameters": {
+					"type": "object",
+					"required": ["type"],
+					"properties": { "type": { "const": "object" } }
+				}
+			}
+		},
+		"AssistToolOffer": {
+			"type": "object",
+			"required": ["prompt", "tools"],
+			"properties": {
+				"prompt": { "type": "string" },
+				"tools": {
+					"type": "array",
+					"items": { "$ref": "#/definitions/AssistToolDefinition" }
+				}
+			}
+		},
+		"AssistToolCall": {
+			"type": "object",
+			"required": ["callId", "name", "arguments"],
+			"properties": {
+				"callId": { "type": "string", "minLength": 1 },
+				"name": {
+					"type": "string",
+					"pattern": "^[a-zA-Z0-9_-]{1,64}(?![\\s\\S])"
+				},
+				"arguments": { "type": "object" }
+			}
+		},
+		"AssistToolResult": {
+			"type": "object",
+			"required": ["data", "error"],
+			"properties": {
+				"data": { "type": "object" },
+				"error": { "type": "boolean" }
+			}
+		}
+	}
+}

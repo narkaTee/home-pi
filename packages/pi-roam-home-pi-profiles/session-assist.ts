@@ -4,7 +4,11 @@ import type { AssistBridge } from "./assist-socket.ts";
 const MAX_CALLS = 8;
 const unavailable = { kind: "unavailable" } as const;
 
-type Call = { id: string; name: string; args: object };
+type Call = {
+	id: string;
+	name: string;
+	args: Parameters<AssistBridge["call"]>[1];
+};
 type Result =
 	| typeof unavailable
 	| { kind: "result"; data: object; error: boolean };

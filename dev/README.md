@@ -83,6 +83,6 @@ Defaults are 2 CPUs and 4096 MiB RAM. Overrides: `HAOS_CPUS`, `HAOS_MEMORY`, `HA
 
 ### Pi Roam in the HAOS development VM
 
-Restart an already running VM once to pick up the Roam port forward, then run `dev/haos sync-roam`. It installs or rebuilds only `home-pi-roam`, sets its dev port and publishes the app port inside the guest. It leaves the original app and integration alone.
+Restart an already running VM once to pick up the Roam port forward, then run `dev/haos sync-roam`. It installs or rebuilds only `home-pi-roam`, sets its dev port and publishes the app port inside the guest. It stages the workspace plugin outside the workspace and leaves the original app and integration alone. It packs the protocol from your checkout into the temporary build context, so no protocol publish is needed.
 
 Open the one-time owner link in the Home Pi Roam app's **Log** tab. After sign-in, use **Open Web UI** or visit `http://127.0.0.1:18799/` directly. QEMU forwards port `18799` on your machine's loopback interface to the same port in the guest. No Ingress, TLS proxy, or SSH tunnel is needed. Do not publish the app on LAN-facing HAOS installations.

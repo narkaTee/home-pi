@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import {
+	lstat,
+	mkdir,
+	readdir,
+	readFile,
+	stat,
+	writeFile,
+} from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { test } from "../../test-support/fixtures.js";
-import { stageHaosApp } from "../helpers/haos-app-context.ts";
+import { stageHaosApp, stageHaosRoamApp } from "../helpers/haos-app-context.ts";
 
 test("HAOS staging includes the Supervisor build inputs but not local runtime data", async ({
 	tempDir: temp,
@@ -64,4 +72,99 @@ test("HAOS staging includes the Supervisor build inputs but not local runtime da
 		".local",
 	])
 		await assert.rejects(stat(join(context, path)), { code: "ENOENT" });
+});
+
+test("Roam staging copies the app and plugin without the npm workspace", async ({
+	tempDir: temp,
+}) => {
+	const root = join(temp, "repo");
+	const context = join(temp, "context");
+	const app = "apps/home-pi-roam";
+	const plugin = "packages/pi-roam-home-pi-profiles";
+	for (const path of [
+		"package.json",
+		"package-lock.json",
+		"packages/protocol/generated/roam-assist.js",
+		`${app}/Dockerfile`,
+		`${app}/config.yaml`,
+		`${app}/runtime/package-lock.json`,
+		`${app}/data/local.json`,
+		`${plugin}/package.json`,
+		`${plugin}/plugin.json`,
+		`${plugin}/node_modules/dependency/index.js`,
+	]) {
+		const file = join(root, path);
+		await mkdir(dirname(file), { recursive: true });
+		await writeFile(file, path);
+	}
+	await mkdir(context);
+	stageHaosRoamApp(root, context);
+
+	assert.deepEqual((await readdir(context)).sort(), [
+		"Dockerfile",
+		"config.yaml",
+		"plugins",
+		"runtime",
+	]);
+	for (const name of ["package.json", "plugin.json"])
+		assert.equal(
+			await readFile(join(context, "plugins", "profiles", name), "utf8"),
+			`${plugin}/${name}`,
+		);
+	await assert.rejects(stat(join(context, "plugins/profiles/node_modules")), {
+		code: "ENOENT",
+	});
+});
+
+test("Roam dev staging uses the workspace protocol without a registry", async ({
+	tempDir: temp,
+}) => {
+	const root = join(temp, "repo");
+	const context = join(temp, "context");
+	const name = "@home-pi/protocol";
+	const plugin = "packages/pi-roam-home-pi-profiles/package.json";
+	const manifest = JSON.stringify({
+		name: "home-pi-profiles",
+		version: "0.2.0",
+		dependencies: { [name]: "0.2.0" },
+	});
+	const validator = "export const marker = 'from checkout';\n";
+	for (const [path, data] of Object.entries({
+		"package.json": JSON.stringify({
+			private: true,
+			workspaces: ["packages/*"],
+		}),
+		"apps/home-pi-roam/Dockerfile": "",
+		[plugin]: manifest,
+		"packages/protocol/package.json": JSON.stringify({
+			name,
+			version: "0.2.0",
+			files: ["generated"],
+		}),
+		"packages/protocol/generated/roam-assist.js": validator,
+	})) {
+		const file = join(root, path);
+		await mkdir(dirname(file), { recursive: true });
+		await writeFile(file, data);
+	}
+
+	stageHaosRoamApp(root, context, { localProtocol: true });
+	const staged = join(context, "plugins/profiles");
+	assert.equal(await readFile(join(root, plugin), "utf8"), manifest);
+	assert.equal(
+		JSON.parse(await readFile(join(staged, "package.json"), "utf8"))
+			.dependencies[name],
+		"file:./home-pi-protocol-0.2.0.tgz",
+	);
+	execFileSync(
+		"npm",
+		["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund"],
+		{ cwd: staged },
+	);
+	const installed = join(staged, "node_modules", name);
+	assert.ok((await lstat(installed)).isDirectory());
+	assert.equal(
+		await readFile(join(installed, "generated/roam-assist.js"), "utf8"),
+		validator,
+	);
 });

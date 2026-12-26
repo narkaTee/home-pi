@@ -16,6 +16,10 @@ Roam's instance and vault data persist under `/data/state`. The app runs Roam as
 
 The image loads bundled plugins from `plugins/` as required by Roam's device policy. Rebuild the app to update them.
 
-[Home Pi Profiles](plugins/profiles/) adds the **Home Pi Profile** kind. In Roam, open **Global Settings → New here → Home Pi Profile**, name it, and configure it in Settings using Roam's providers. You can also create it in an existing workspace. The plugin supports profile-scoped invitations and verification, and runs conversations with HA Assist tools. AI Tasks are not runnable yet.
+[Home Pi Profiles](../../packages/pi-roam-home-pi-profiles/) adds the **Home Pi Profile** kind. In Roam, open **Global Settings → New here → Home Pi Profile**, name it, and configure it in Settings using Roam's providers. You can also create it in an existing workspace. The plugin supports profile-scoped invitations and verification, and runs conversations with HA Assist tools. AI Tasks are not runnable yet.
 
-The pinned npm runtime and lockfile live under `runtime/`, separate from the original Home Pi workspace.
+The pinned Roam runtime and lockfile live under `runtime/`. The app build stages the plugin outside the development workspace and runs npm in the plugin folder. Production staging keeps the exact [`@home-pi/protocol`](../../packages/protocol/) dependency from npmjs. Publish that protocol version before building a production image. Startup does not run npm.
+
+`dev/haos sync-roam` packs the workspace protocol and uses the tarball in the staged plugin manifest. Only the temporary build context is modified, so no protocol publish is needed for the dev VM. To stage without deploying, run `node dev/helpers/haos-app-context.ts BUILD_CONTEXT home-pi-roam-dev`. Use `home-pi-roam` instead for production staging. Both use the same Dockerfile.
+
+For development, run `npm ci` at the repository root, then `npm run check -w home-pi-profiles` and `npm test -w home-pi-profiles`. The integration test stages the workspace protocol as a real package directory because Roam does not load it through a workspace symlink.

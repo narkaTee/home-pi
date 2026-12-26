@@ -1,0 +1,32 @@
+{
+	"name": "@home-pi/protocol",
+	"version": "0.2.0",
+	"publishConfig": {
+		"access": "public",
+		"registry": "https://registry.npmjs.org/"
+	},
+	"type": "module",
+	"files": [
+		"generated"
+	],
+	"exports": {
+		"./assist": {
+			"types": "./generated/assist.d.ts",
+			"default": "./generated/assist.js"
+		},
+		"./roam-assist": {
+			"types": "./generated/roam-assist.d.ts",
+			"default": "./generated/roam-assist.js"
+		}
+	},
+	"scripts": {
+		"generate": "node generate.mjs",
+		"check": "node generate.mjs --check",
+		"test": "node --test test/*.test.mjs"
+	},
+	"devDependencies": {
+		"ajv": "8.20.0",
+		"esbuild": "0.28.2",
+		"json-schema-to-typescript": "15.0.4"
+	}
+}

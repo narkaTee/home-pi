@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
@@ -28,9 +31,27 @@ import type { EntryRecord } from "@earendil-works/pi-roam/v1/worker";
 import { WebSocket } from "ws";
 import { Profile } from "../contract.ts";
 
-const plugin = fileURLToPath(new URL("../", import.meta.url));
+async function stagePlugin(t: TestContext) {
+	const plugin = await mkdtemp(join(tmpdir(), "home-pi-profiles-"));
+	t.after(() => rm(plugin, { recursive: true, force: true }));
+	await cp(fileURLToPath(new URL("../", import.meta.url)), plugin, {
+		recursive: true,
+		filter: (path) => !["node_modules", "test"].includes(basename(path)),
+	});
+	// Roam accepts an installed package, not a symlink into a workspace.
+	const installed = join(plugin, "node_modules", "@home-pi", "protocol");
+	await mkdir(installed, { recursive: true });
+	for (const name of ["package.json", "generated"])
+		await cp(
+			new URL(`../../protocol/${name}`, import.meta.url),
+			join(installed, name),
+			{ recursive: true },
+		);
+	return plugin;
+}
 
-test("owners manage profiles and an invited Viewer can verify only the shared profile", async () => {
+test("owners manage profiles and an invited Viewer can verify only the shared profile", async (t) => {
+	const plugin = await stagePlugin(t);
 	const server = await testServer(
 		{ plugins: [plugin, TEST_MODEL_PROVIDER] },
 		context,
