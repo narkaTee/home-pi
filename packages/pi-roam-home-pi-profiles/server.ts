@@ -90,6 +90,8 @@ const describeProfile: HttpRoute = async (request, ctx) => {
 	}
 };
 
+type AssistConversationKey = { pairing: string; conversationId: string };
+
 // Only the server resolves HA IDs to sessions. The socket never accepts a Roam session ID.
 const AssistConversations = profilesPlugin.table("assist-conversations", {
 	version: 1,
@@ -115,9 +117,12 @@ const RunAssist = profilesPlugin.local("assist-run", {
 
 export default defineFacet((host, self) => {
 	let nextRun = 0;
-	const bridges = new Map<number, { pairing: string; assist: AssistBridge }>();
+	const bridges = new Map<
+		number,
+		{ conversationKey?: AssistConversationKey; assist: AssistBridge }
+	>();
 	const leases = sessionAssist();
-	const activePairings = new Set<string>();
+	const activeConversations = new Set<string>();
 	const emptySignal = new AbortController().signal;
 	host.serve(
 		AssistDispatch,
@@ -161,9 +166,7 @@ export default defineFacet((host, self) => {
 					);
 					if (!read) return { kind: "not_configured" } as const;
 					const { settings } = await until(read.profile, () => true, root);
-					const key = input.conversationId
-						? { pairing: turn.pairing, conversationId: input.conversationId }
-						: undefined;
+					const key = turn.conversationKey;
 					const existing = key
 						? await self.tx((tx) => tx.get(conversations, key), ctx)
 						: undefined;
@@ -226,12 +229,17 @@ export default defineFacet((host, self) => {
 					if ((await checkAccess()).kind !== "conversation")
 						return { kind: "not_configured" };
 					const pairing = `${target.workspace}/${target.thing}/${principal.signIn}`;
-					if (bridge.signal.aborted || activePairings.has(pairing))
+					const conversationKey = input.conversationId
+						? { pairing, conversationId: input.conversationId }
+						: undefined;
+					// Turns without a conversation ID always create their own session.
+					const lock = conversationKey && JSON.stringify(conversationKey);
+					if (bridge.signal.aborted || (lock && activeConversations.has(lock)))
 						return { kind: "provider_failed" };
-					activePairings.add(pairing);
+					if (lock) activeConversations.add(lock);
 					const id = ++nextRun;
 					// An admitted turn keeps access to its offered tools until it ends.
-					bridges.set(id, { pairing, assist: bridge });
+					bridges.set(id, { conversationKey, assist: bridge });
 					try {
 						return await (await ctx.get(RunAssist, {})).run(
 							{ ...target, id, input },
@@ -239,7 +247,7 @@ export default defineFacet((host, self) => {
 						);
 					} finally {
 						bridges.delete(id);
-						activePairings.delete(pairing);
+						if (lock) activeConversations.delete(lock);
 					}
 				});
 			},

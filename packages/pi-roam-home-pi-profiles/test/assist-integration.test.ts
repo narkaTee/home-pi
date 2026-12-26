@@ -12,6 +12,29 @@ const otherTool = assistTool("ha__another_tool");
 const args = { name: "Bed Light" };
 const state = { data: { state: "on" }, error: false };
 
+function holdStateToolResult(
+	options: Omit<Parameters<typeof runAssist>[0], "onToolCall">,
+) {
+	const toolRequested = Promise.withResolvers<void>();
+	const toolResult = Promise.withResolvers<typeof state>();
+	const result = runAssist({
+		...options,
+		onToolCall: () => {
+			toolRequested.resolve();
+			return toolResult.promise;
+		},
+	});
+	return {
+		result,
+		waitForTool: () =>
+			Promise.race([
+				toolRequested.promise,
+				result.then(() => assert.fail("Turn closed before asking for a tool")),
+			]),
+		release: () => toolResult.resolve(state),
+	};
+}
+
 test("the worker sees tool results, but only tools offered on the current turn reach Assist", async (t) => {
 	const env = await createRoamFixture(t);
 	const profile = await createConversationProfile(env, [
@@ -91,25 +114,14 @@ test("an active conversation rejects an overlapping turn and accepts a later one
 	const { headers } = await pairProfile(env, profile.thing);
 	const connection = { url: profile.socketUrl, headers };
 	const conversationId = "active-chat";
-	const toolRequested = Promise.withResolvers<void>();
-	const toolResult = Promise.withResolvers<typeof state>();
-	const first = runAssist({
+	const first = holdStateToolResult({
 		...connection,
 		offer: assistOffer({ conversationId, tools: [stateTool] }),
-		onToolCall: () => {
-			toolRequested.resolve();
-			return toolResult.promise;
-		},
 	});
 
 	let overlapping: Awaited<ReturnType<typeof runAssist>>;
 	try {
-		await Promise.race([
-			toolRequested.promise,
-			first.then(() =>
-				assert.fail("First turn closed before asking for a tool"),
-			),
-		]);
+		await first.waitForTool();
 		overlapping = await runAssist({
 			...connection,
 			offer: assistOffer({
@@ -118,10 +130,10 @@ test("an active conversation rejects an overlapping turn and accepts a later one
 			}),
 		});
 	} finally {
-		toolResult.resolve(state);
+		first.release();
 	}
 
-	assert.deepEqual((await first).reply, {
+	assert.deepEqual((await first.result).reply, {
 		kind: "reply",
 		text: "First reply.",
 	});
@@ -148,6 +160,50 @@ test("an active conversation rejects an overlapping turn and accepts a later one
 		sessions,
 	);
 });
+
+for (const { name, firstId, secondId } of [
+	{
+		name: "a pairing can start a separate conversation while another is active",
+		firstId: "first-chat",
+		secondId: "second-chat",
+	},
+	{
+		name: "turns without conversation IDs can run concurrently in separate sessions",
+		firstId: undefined,
+		secondId: undefined,
+	},
+]) {
+	test(name, async (t) => {
+		const env = await createRoamFixture(t);
+		const reply = { kind: "reply", text: "Bed Light is on." };
+		const profile = await createConversationProfile(env, [
+			callAnswer("ha_assist", { name: stateTool.name, arguments: args }),
+			reply.text,
+		]);
+		const { headers } = await pairProfile(env, profile.thing);
+		const connection = { url: profile.socketUrl, headers };
+		const first = holdStateToolResult({
+			...connection,
+			offer: assistOffer({ conversationId: firstId, tools: [stateTool] }),
+		});
+
+		let second: Awaited<ReturnType<typeof runAssist>>;
+		try {
+			await first.waitForTool();
+			second = await runAssist({
+				...connection,
+				offer: assistOffer({ conversationId: secondId, tools: [stateTool] }),
+				onToolCall: () => state,
+			});
+		} finally {
+			first.release();
+		}
+
+		assert.deepEqual((await first.result).reply, reply);
+		assert.deepEqual(second.reply, reply);
+		assert.equal((await assistSessions(env, 2)).length, 2);
+	});
+}
 
 test("an uncertain action result fails the turn without replaying the action", async (t) => {
 	const env = await createRoamFixture(t);
