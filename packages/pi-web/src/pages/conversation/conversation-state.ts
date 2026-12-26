@@ -18,6 +18,13 @@ export interface ToolActivity {
 	output?: unknown;
 	status: "running" | "completed" | "failed";
 }
+export type ConversationOperationStatus =
+	| "turnInProgress"
+	| "turnStopped"
+	| "retrying"
+	| "compacting"
+	| "generatingImage";
+
 interface Snapshot extends SessionSummary {
 	kind?: "image-generation";
 	imageInput?: boolean;
@@ -85,7 +92,8 @@ export function createConversationState() {
 				: sessionImageInput())
 		);
 	};
-	const [status, setStatus] = createSignal("");
+	const [operationStatus, setOperationStatus] =
+		createSignal<ConversationOperationStatus>();
 	const [error, setError] = createSignal("");
 	let profileId = "default";
 	let sessionId: string | undefined;
@@ -107,7 +115,7 @@ export function createConversationState() {
 		setEvents([]);
 		setBusy(false);
 		setSessionImageInput(false);
-		setStatus("");
+		setOperationStatus(undefined);
 	}
 	async function watch(socket: NonNullable<typeof client>) {
 		const snapshot = await socket.request<{ sessions: SessionSummary[] }>(
@@ -126,7 +134,7 @@ export function createConversationState() {
 		setSessionImageInput(snapshot.imageInput === true);
 		setMessages(snapshot.messages);
 		setBusy(snapshot.busy);
-		if (snapshot.busy) setStatus("Turn in progress");
+		if (snapshot.busy) setOperationStatus("turnInProgress");
 	}
 	function onEvent(frame: SessionEvent) {
 		if (frame.profileId !== profileId) return;
@@ -165,7 +173,7 @@ export function createConversationState() {
 			setBusy(!!frame.busy);
 			if (frame.busy) {
 				setTools({});
-				setStatus("Turn in progress");
+				setOperationStatus("turnInProgress");
 			}
 		}
 		if (frame.type === "turn_finished") {
@@ -173,7 +181,9 @@ export function createConversationState() {
 				| { status?: string; error?: string }
 				| undefined;
 			setPartial(undefined);
-			setStatus(outcome?.status === "aborted" ? "Turn stopped" : "");
+			setOperationStatus(
+				outcome?.status === "aborted" ? "turnStopped" : undefined,
+			);
 			if (outcome?.status === "failed")
 				setError(outcome.error || "Turn failed");
 		}
@@ -215,10 +225,10 @@ export function createConversationState() {
 				},
 			}));
 		}
-		if (event.type === "auto_retry_start") setStatus("Pi is retrying…");
-		if (event.type === "compaction_start") setStatus("Compacting history…");
+		if (event.type === "auto_retry_start") setOperationStatus("retrying");
+		if (event.type === "compaction_start") setOperationStatus("compacting");
 		if (event.type === "auto_retry_end" || event.type === "compaction_end")
-			setStatus("Turn in progress");
+			setOperationStatus("turnInProgress");
 	}
 	function connect() {
 		const socket = connectSessions({
@@ -254,7 +264,7 @@ export function createConversationState() {
 				setConnection("disconnected");
 				setPartial(undefined);
 				setTools({});
-				setStatus("");
+				setOperationStatus(undefined);
 				if (busy())
 					setError(
 						"Connection lost during a turn. Check the history after reconnecting before sending again.",
@@ -403,7 +413,7 @@ export function createConversationState() {
 		if (!imageEnabled() || sessionId || !text.trim()) return;
 		const files = images();
 		return perform(async (socket) => {
-			setStatus("Generating image…");
+			setOperationStatus("generatingImage");
 			try {
 				const result = await socket.request<{ sessionId: string }>(
 					"generate_image",
@@ -418,7 +428,7 @@ export function createConversationState() {
 					throw new Error("This image model does not accept reference images.");
 				throw err;
 			} finally {
-				setStatus("");
+				setOperationStatus(undefined);
 			}
 		});
 	}
@@ -489,7 +499,7 @@ export function createConversationState() {
 		imageInput,
 		newImage,
 		generateImage,
-		status,
+		operationStatus,
 		error,
 		changeProfile,
 		open,

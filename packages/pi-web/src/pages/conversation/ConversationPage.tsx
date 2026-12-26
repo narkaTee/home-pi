@@ -2,6 +2,9 @@ import { createEffect, onCleanup, Show } from "solid-js";
 import { useAppContext } from "../../app-context";
 import ChatTranscript from "./components/ChatTranscript";
 import ConversationComposer from "./components/ConversationComposer";
+import ConversationStatus, {
+	type ConversationStatusKind,
+} from "./components/ConversationStatus";
 import ImageTranscript from "./components/ImageTranscript";
 import ImageViewer from "./components/ImageViewer";
 import SessionDiagnostics from "./components/SessionDiagnostics";
@@ -33,18 +36,6 @@ export default function ConversationPage() {
 			}
 		},
 	);
-	const capabilityNotice = () => {
-		if (state.capabilityError()) return state.capabilityError();
-		if (state.capabilities()?.status === "unavailable")
-			return "The configured profile model is unavailable.";
-		if (state.capabilities()?.status === "ambiguous")
-			return "The configured model matches both chat and image generation.";
-		return connected() &&
-			!state.capabilities() &&
-			profiles().some(({ id }) => id === state.profile())
-			? "Checking profile capabilities…"
-			: "";
-	};
 	createEffect(
 		() =>
 			state.connection() === "connected" &&
@@ -56,47 +47,53 @@ export default function ConversationPage() {
 			if (fallback) queueMicrotask(() => void state.changeProfile(fallback));
 		},
 	);
-	const connectionNotice = () =>
-		state.connection() === "connecting"
-			? "Connecting to Pi…"
-			: state.connection() === "disconnected"
-				? "Disconnected. Reconnecting…"
-				: state.status();
+	const statusKind = (): ConversationStatusKind => {
+		if (state.connection() === "connecting") return "connecting";
+		if (state.connection() === "disconnected") return "reconnecting";
+		if (state.capabilities()?.status === "unavailable")
+			return "modelUnavailable";
+		if (state.capabilities()?.status === "ambiguous") return "modelAmbiguous";
+		const operation = state.operationStatus();
+		if (operation) return operation;
+		if (
+			!state.capabilities() &&
+			!state.capabilityError() &&
+			profiles().some(({ id }) => id === state.profile())
+		)
+			return "checkingModel";
+		return "idle";
+	};
 	const current = () =>
 		state.sessions().find((item) => item.sessionId === state.session());
 	return (
 		<section class="page" aria-labelledby="conversation-title">
 			<header class="page-heading">
 				<h1 id="conversation-title">Conversation</h1>
-				<p>Start a session or pick up an earlier conversation.</p>
+				<ConversationStatus kind={statusKind()} />
 			</header>
-			<div class="conversation-notices">
-				{" "}
-				<Show when={connectionNotice()}>
-					{(status) => (
-						<p class="conversation-notice" role="status">
-							{status()}
+			<Show
+				when={state.error() || state.capabilityError() || missingImageTarget()}
+			>
+				<div class="conversation-notices">
+					<Show when={state.error()}>
+						<p class="conversation-notice error" role="alert">
+							{state.error()}
 						</p>
-					)}
-				</Show>
-				<Show when={state.error()}>
-					<p class="conversation-notice error" role="alert">
-						{state.error()}
-					</p>
-				</Show>
-				<Show when={capabilityNotice()}>
-					<p class="conversation-notice" role="status">
-						{capabilityNotice()}
-					</p>
-				</Show>
-				<Show when={missingImageTarget()}>
-					{(id) => (
-						<p class="conversation-notice" role="status">
-							Image generation profile {id()} is unavailable.
+					</Show>
+					<Show when={state.capabilityError()}>
+						<p class="conversation-notice error" role="alert">
+							{state.capabilityError()}
 						</p>
-					)}
-				</Show>
-			</div>
+					</Show>
+					<Show when={missingImageTarget()}>
+						{(id) => (
+							<p class="conversation-notice" role="status">
+								Image generation profile {id()} is unavailable.
+							</p>
+						)}
+					</Show>
+				</div>
+			</Show>
 			<div class="split-layout">
 				<SessionSidebar
 					profiles={profiles()}

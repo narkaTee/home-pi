@@ -468,13 +468,33 @@ button:disabled {
 	color: var(--muted);
 	font: 0.75rem / 1.5 var(--ui-font);
 }
+.conversation-status,
+.conversation-status-sizer {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+.conversation-status {
+	max-inline-size: 69ch;
+	overflow-wrap: anywhere;
+}
+.conversation-status > *,
+.conversation-status-sizer > * {
+	grid-area: 1 / 1;
+}
+.conversation-status-sizer {
+	visibility: hidden;
+	pointer-events: none;
+}
+.conversation-status [data-tone="info"] {
+	color: var(--accent);
+}
+.conversation-status [data-tone="warning"] {
+	color: #f2cc87;
+}
 .conversation-notices {
 	display: grid;
 	gap: 8px;
 	margin-bottom: 16px;
-}
-.conversation-notices:empty {
-	display: none;
 }
 .conversation-notice {
 	padding: 10px 14px;
