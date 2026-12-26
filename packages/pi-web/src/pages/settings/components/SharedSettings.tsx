@@ -1,5 +1,8 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { api, jsonObject, jsonOptions, message } from "../../../api";
+import pageStyles from "../SettingsPage.module.css";
+import tabs from "../SettingsTabs.module.css";
+import styles from "./SharedSettings.module.css";
 
 export function createSharedSettings() {
 	const [file, setFile] = createSignal("shared-settings.json");
@@ -134,11 +137,11 @@ export default function SharedSettings(props: {
 		state.setText(`${JSON.stringify(data, null, 2)}\n`);
 	}
 	return (
-		<div class="provider-content">
+		<div class={styles.providerContent}>
 			<section class="panel" aria-labelledby="providers-heading">
 				<header class="panel-heading">
 					<div>
-						<p class="eyebrow">Shared across profiles</p>
+						<p class={pageStyles.eyebrow}>Shared across profiles</p>
 						<h2 id="providers-heading">Providers</h2>
 						<p class="muted">
 							Manage the defaults, model definitions, and credentials available
@@ -146,7 +149,10 @@ export default function SharedSettings(props: {
 						</p>
 					</div>
 				</header>
-				<fieldset class="view-tabs panel-tabs" aria-label="Provider views">
+				<fieldset
+					class={[tabs.viewTabs, tabs.panelTabs]}
+					aria-label="Provider views"
+				>
 					<For each={views}>
 						{({ file, label }) => (
 							<button
@@ -188,7 +194,10 @@ export default function SharedSettings(props: {
 						when={isDefaults()}
 						fallback={<code class="tag">{state.file()}</code>}
 					>
-						<fieldset class="view-tabs" aria-label="Default model editor view">
+						<fieldset
+							class={[tabs.viewTabs, tabs.headerTabs]}
+							aria-label="Default model editor view"
+						>
 							<button
 								type="button"
 								aria-pressed={!json() ? "true" : "false"}
@@ -221,6 +230,7 @@ export default function SharedSettings(props: {
 					</Show>
 					<div
 						id="provider-fields"
+						class={styles.providerFields}
 						hidden={isCredentials() && !showCredentials()}
 					>
 						<Show
@@ -245,10 +255,13 @@ export default function SharedSettings(props: {
 						>
 							<For each={defaultFields}>
 								{({ key, label, hint }) => (
-									<div class="field-row">
+									<div class={styles.fieldRow}>
 										<div>
 											<label for={key}>{label}</label>
-											<span class="muted field-hint" id={`${key}-hint`}>
+											<span
+												class={["muted", styles.fieldHint]}
+												id={`${key}-hint`}
+											>
 												{hint}
 											</span>
 										</div>

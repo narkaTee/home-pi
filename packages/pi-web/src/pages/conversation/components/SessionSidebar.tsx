@@ -1,6 +1,8 @@
 import { For } from "solid-js";
 import type { Profile } from "../../../api";
 import type { SessionSummary } from "../../../session-client";
+import selection from "../../../styles/SelectionList.module.css";
+import styles from "./SessionSidebar.module.css";
 
 export default function SessionSidebar(props: {
 	profiles: Profile[];
@@ -21,11 +23,8 @@ export default function SessionSidebar(props: {
 		!props.working &&
 		(props.imageEnabled || props.chatEnabled);
 	return (
-		<aside
-			class="panel sidebar session-sidebar"
-			aria-labelledby="sessions-heading"
-		>
-			<div class="session-sidebar-profile">
+		<aside class="panel" aria-labelledby="sessions-heading">
+			<div class={styles.sessionSidebarProfile}>
 				<label for="prompt-profile">Profile</label>
 				<select
 					id="prompt-profile"
@@ -40,11 +39,11 @@ export default function SessionSidebar(props: {
 					</For>
 				</select>
 			</div>
-			<div class="session-sidebar-body">
+			<div class={styles.sessionSidebarBody}>
 				<h2 id="sessions-heading">Sessions</h2>
 				<button
 					type="button"
-					class="session-start"
+					class={styles.sessionStart}
 					aria-label={startLabel()}
 					disabled={!canStart()}
 					onClick={() => {
@@ -63,13 +62,13 @@ export default function SessionSidebar(props: {
 					</svg>
 					<span aria-hidden="true">New</span>
 				</button>
-				<ul class="profile-list">
+				<ul class={[selection.profileList, styles.sessions]}>
 					<For each={props.sessions} fallback={<li>No sessions</li>}>
 						{(item) => (
 							<li>
 								<button
 									type="button"
-									class="profile-item"
+									class={selection.profileItem}
 									aria-current={
 										props.selectedSession === item.sessionId
 											? "true"

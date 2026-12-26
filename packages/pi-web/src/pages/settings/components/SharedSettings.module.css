@@ -1,0 +1,40 @@
+.providerContent {
+	display: grid;
+	gap: 16px;
+	min-width: 0;
+}
+
+.fieldHint {
+	display: block;
+	font-weight: 400;
+}
+
+.fieldRow {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+	gap: 16px;
+	align-items: center;
+}
+.fieldRow + .fieldRow {
+	border-top: 1px solid var(--border);
+	padding-top: 12px;
+}
+.fieldRow label {
+	margin: 0;
+}
+
+.providerFields {
+	margin-top: 12px;
+}
+.providerFields:first-child {
+	margin-top: 0;
+}
+.providerFields:not(:first-child) {
+	margin-bottom: 8px;
+}
+
+@media (max-width: 680px) {
+	.fieldRow {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}

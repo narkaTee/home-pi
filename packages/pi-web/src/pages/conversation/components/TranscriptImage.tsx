@@ -1,6 +1,7 @@
 import { Show } from "solid-js";
 import { type Block, imageMimeTypes } from "../../../session-client";
 import type { ImagePreview, OpenImagePreview } from "./ImageViewer";
+import styles from "./TranscriptImage.module.css";
 
 type ImageLinkProps = {
 	alt: string;
@@ -12,7 +13,7 @@ type ImageLinkProps = {
 export default function TranscriptImage(props: ImageLinkProps & ImagePreview) {
 	return (
 		<a
-			class={["image-trigger", props.class]}
+			class={[styles.imageTrigger, props.class]}
 			href={props.url}
 			download={props.filename}
 			target={props.filename ? undefined : "_blank"}
@@ -27,7 +28,7 @@ export default function TranscriptImage(props: ImageLinkProps & ImagePreview) {
 			}
 		>
 			<img
-				class="transcript-image"
+				class={styles.transcriptImage}
 				loading="lazy"
 				src={props.url}
 				alt={props.alt}

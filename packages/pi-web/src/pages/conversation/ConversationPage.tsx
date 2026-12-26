@@ -1,5 +1,6 @@
 import { createEffect, onCleanup, Show } from "solid-js";
 import { useAppContext } from "../../app-context";
+import styles from "./ConversationPage.module.css";
 import ChatTranscript from "./components/ChatTranscript";
 import ConversationComposer from "./components/ConversationComposer";
 import ConversationStatus, {
@@ -97,7 +98,7 @@ export default function ConversationPage() {
 			const target =
 				kind === "image-generation"
 					? "[data-image-prompt-heading]"
-					: ".transcript";
+					: "[data-chat-transcript]";
 			content?.querySelector<HTMLElement>(target)?.focus();
 		},
 	);
@@ -116,7 +117,7 @@ export default function ConversationPage() {
 			const active = document.activeElement;
 			if (
 				active === document.body ||
-				active === content?.querySelector(".transcript") ||
+				active === content?.querySelector("[data-chat-transcript]") ||
 				active?.matches('a[href="#/"][aria-current="page"]')
 			) {
 				content
@@ -126,7 +127,7 @@ export default function ConversationPage() {
 		},
 	);
 	return (
-		<section class="page" aria-labelledby="conversation-title">
+		<section aria-labelledby="conversation-title">
 			<header class="page-heading">
 				<h1 id="conversation-title">Conversation</h1>
 				<ConversationStatus kind={statusKind()} />
@@ -134,20 +135,24 @@ export default function ConversationPage() {
 			<Show
 				when={state.error() || state.capabilityError() || missingImageTarget()}
 			>
-				<div class="conversation-notices">
+				<div class={styles.conversationNotices}>
 					<Show when={state.error()}>
-						<p class="conversation-notice error" role="alert">
+						<p
+							class={[styles.conversationNotice, "error"]}
+							data-tone="error"
+							role="alert"
+						>
 							{state.error()}
 						</p>
 					</Show>
 					<Show when={state.capabilityError()}>
-						<p class="conversation-notice error" role="alert">
+						<p class={[styles.conversationNotice, "error"]} role="alert">
 							{state.capabilityError()}
 						</p>
 					</Show>
 					<Show when={missingImageTarget()}>
 						{(id) => (
-							<p class="conversation-notice" role="status">
+							<p class={styles.conversationNotice} role="status">
 								Image generation profile {id()} is unavailable.
 							</p>
 						)}
@@ -168,13 +173,13 @@ export default function ConversationPage() {
 					onStartDraft={startDraft}
 					onOpen={state.open}
 				/>
-				<div class="panel session-content" ref={content}>
+				<div class="panel" ref={content}>
 					<Show when={!starting()}>
 						<header class="panel-heading">
 							<div>
 								<h2
 									class={{
-										"session-title-placeholder": waitingForSessionId(),
+										[styles.sessionTitlePlaceholder]: waitingForSessionId(),
 									}}
 								>
 									<Show when={waitingForSessionId()} fallback={sessionTitle()}>
@@ -186,7 +191,7 @@ export default function ConversationPage() {
 								</p>
 							</div>
 							<Show when={state.busy() || submittingChat()}>
-								<span class="tag session-running" role="status">
+								<span class={["tag", styles.sessionRunning]} role="status">
 									{state.busy()
 										? state.partial()
 											? "Streaming…"

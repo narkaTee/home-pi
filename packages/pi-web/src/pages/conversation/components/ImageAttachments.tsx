@@ -1,5 +1,6 @@
 import { For, onCleanup, type ParentProps, Show } from "solid-js";
 import { imageMimeTypes } from "../../../session-client";
+import styles from "./ImageAttachments.module.css";
 
 function AttachmentPreview(props: {
 	file: File;
@@ -9,7 +10,7 @@ function AttachmentPreview(props: {
 	const url = URL.createObjectURL(props.file);
 	onCleanup(() => URL.revokeObjectURL(url));
 	return (
-		<li class="attachment-preview">
+		<li class={styles.attachmentPreview}>
 			<img src={url} alt={props.file.name} title={props.file.name} />
 			<button
 				type="button"
@@ -38,7 +39,7 @@ export default function ImageAttachments(
 		<>
 			<Show when={props.enabled}>
 				<Show when={props.images.length}>
-					<ul class="attachment-previews" aria-label="Attached images">
+					<ul class={styles.attachmentPreviews} aria-label="Attached images">
 						<For each={props.images}>
 							{(file, index) => (
 								<AttachmentPreview
@@ -67,7 +68,7 @@ export default function ImageAttachments(
 				<Show when={props.enabled}>
 					<button
 						type="button"
-						class="secondary attach-images"
+						class={["secondary", styles.attachImages]}
 						aria-label="Attach images"
 						title="Attach images"
 						disabled={props.working || !props.connected}

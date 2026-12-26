@@ -5,6 +5,8 @@ import { type SavedToolResult, textOutput } from "./chat-tool-results";
 import type { OpenImagePreview } from "./ImageViewer";
 import ThinkingBlock from "./ThinkingBlock";
 import ToolCallBlock, { generatedImageId } from "./ToolCallBlock";
+import transcript from "./Transcript.module.css";
+import styles from "./TranscriptActivity.module.css";
 import { TranscriptImageBlock } from "./TranscriptImage";
 
 export default function ChatMessage(props: {
@@ -17,7 +19,7 @@ export default function ChatMessage(props: {
 }) {
 	if (generatedImageId(props.message)) {
 		return (
-			<article class="chat-message">
+			<article class={styles.chatMessage}>
 				<ToolCallBlock
 					name={props.message.toolName ?? "Tool result"}
 					result={props.message}
@@ -29,19 +31,19 @@ export default function ChatMessage(props: {
 		);
 	}
 	return (
-		<article class="chat-message">
+		<article class={styles.chatMessage}>
 			<h3>
 				{props.message.role === "toolResult"
 					? (props.message.toolName ?? "Tool result")
 					: props.message.role}
 			</h3>
 			{typeof props.message.content === "string" ? (
-				<div class="response-text">{props.message.content}</div>
+				<div class={transcript.responseText}>{props.message.content}</div>
 			) : (
 				<For each={props.message.content ?? []}>
 					{(block) => {
 						if (block.type === "text")
-							return <div class="response-text">{block.text}</div>;
+							return <div class={transcript.responseText}>{block.text}</div>;
 						if (block.type === "image")
 							return (
 								<TranscriptImageBlock

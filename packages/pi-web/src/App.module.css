@@ -1,0 +1,126 @@
+.skipLink {
+	position: fixed;
+	inset: 8px auto auto 8px;
+	z-index: 1;
+	padding: 8px 12px;
+	background: var(--raised);
+	transform: translateY(-150%);
+}
+.skipLink:focus {
+	transform: none;
+}
+.appShell {
+	display: grid;
+	grid-template-columns: 14rem minmax(0, 1fr);
+	min-height: 100dvh;
+}
+.appRail {
+	position: sticky;
+	top: 0;
+	align-self: start;
+	min-height: 100dvh;
+	background: var(--rail);
+	border-inline-end: 1px solid var(--border);
+	padding: 24px 16px;
+}
+.brand {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 8px 8px 40px;
+	font: 700 1.16rem var(--ui-font);
+	letter-spacing: -0.04em;
+}
+.brand svg {
+	flex: none;
+	padding: 7px;
+	border-radius: var(--radius);
+	background: var(--accent);
+	color: var(--accent-ink);
+}
+.navigation {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.navLink {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 44px;
+	padding: 8px 12px;
+	border: 1px solid transparent;
+	border-radius: var(--radius);
+	color: var(--muted);
+	text-decoration: none;
+}
+.navLink svg {
+	inline-size: 18px;
+	block-size: 18px;
+	flex: none;
+}
+
+.navLink[aria-current="page"] {
+	border-color: #3e5a65;
+	background: var(--accent-wash);
+	color: var(--accent);
+	font-weight: 650;
+}
+
+.workspace {
+	width: 100%;
+	min-width: 0;
+	max-width: 90rem;
+	margin-inline: auto;
+	padding: 32px clamp(16px, 4vw, 48px) 48px;
+}
+
+.accessStatus {
+	color: var(--muted);
+	font-size: 0.875rem;
+}
+.accessStatus:empty {
+	display: none;
+}
+
+.accessStatus:not(:empty) {
+	margin-top: 16px;
+}
+
+@media (hover: hover) {
+	.navLink:hover {
+		border-color: var(--accent);
+	}
+}
+
+@media (max-width: 1100px) {
+	.appShell {
+		grid-template-columns: 11.5rem minmax(0, 1fr);
+	}
+}
+
+@media (max-width: 900px) {
+	.appShell {
+		display: block;
+	}
+	.appRail {
+		position: static;
+		min-height: 0;
+		padding: 12px 16px;
+		border-inline-end: 0;
+		border-bottom: 1px solid var(--border);
+	}
+	.brand {
+		padding: 0 0 12px;
+	}
+	.navigation {
+		flex-direction: row;
+		flex-wrap: wrap;
+	}
+}
+
+@media (max-width: 680px) {
+	.workspace {
+		padding-top: 24px;
+	}
+}

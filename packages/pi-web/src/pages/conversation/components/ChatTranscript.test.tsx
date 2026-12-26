@@ -3,6 +3,7 @@ import { createSignal, flush } from "solid-js";
 import { afterEach, expect, test } from "vitest";
 import type { Message } from "../../../session-client";
 import ChatTranscript from "./ChatTranscript";
+import styles from "./TranscriptActivity.module.css";
 
 afterEach(cleanup);
 
@@ -66,7 +67,7 @@ test("attaches a matched generated image to its tool call", () => {
 	).toHaveAttribute("href", "/images/saved-id");
 	const row = screen
 		.getByText("home_pi_generate_image", { selector: "summary code" })
-		.closest(".tool-call-block");
+		.closest(`.${styles.toolCallBlock}`);
 	expect(row).toContainElement(
 		screen.getByRole("img", { name: "Generated result" }),
 	);
@@ -131,11 +132,11 @@ test("thinking and tool calls share the transcript activity row layout", () => {
 			]}
 		/>
 	));
-	const rows = Array.from(container.querySelectorAll(".activity-row"));
+	const rows = Array.from(container.querySelectorAll(`.${styles.activityRow}`));
 	expect(rows.map((row) => row.tagName)).toEqual(["P", "SUMMARY", "SUMMARY"]);
 	expect(
 		rows.every((row) =>
-			row.firstElementChild?.classList.contains("activity-icon"),
+			row.firstElementChild?.classList.contains(styles.activityIcon),
 		),
 	).toBe(true);
 });

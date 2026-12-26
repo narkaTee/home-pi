@@ -1,6 +1,8 @@
 import { For } from "solid-js";
 import type { Message } from "../../../session-client";
+import styles from "./ImageTranscript.module.css";
 import type { OpenImagePreview } from "./ImageViewer";
+import transcript from "./Transcript.module.css";
 import { TranscriptImageBlock } from "./TranscriptImage";
 
 const sections = [
@@ -26,14 +28,15 @@ export default function ImageTranscript(props: {
 	openPreview?: OpenImagePreview;
 }) {
 	return (
-		<section
-			class="transcript image-transcript"
-			aria-label="Image task transcript"
-		>
+		<section class={transcript.transcript} aria-label="Image task transcript">
 			<For each={sections}>
 				{(section) => (
-					<section class="image-transcript-section" aria-label={section.title}>
+					<section
+						class={styles.imageTranscriptSection}
+						aria-label={section.title}
+					>
 						<h3
+							class={section.role === "user" ? styles.promptHeading : undefined}
 							data-image-prompt-heading={
 								section.role === "user" ? "" : undefined
 							}
@@ -55,7 +58,7 @@ export default function ImageTranscript(props: {
 						>
 							{(message) =>
 								typeof message.content === "string" ? (
-									<p class="response-text">{message.content}</p>
+									<p class={transcript.responseText}>{message.content}</p>
 								) : (
 									<For each={message.content}>
 										{(block) =>
@@ -68,7 +71,7 @@ export default function ImageTranscript(props: {
 													openPreview={props.openPreview}
 												/>
 											) : block.type === "text" ? (
-												<p class="response-text">{block.text}</p>
+												<p class={transcript.responseText}>{block.text}</p>
 											) : null
 										}
 									</For>

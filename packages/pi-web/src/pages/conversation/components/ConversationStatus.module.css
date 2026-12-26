@@ -1,0 +1,36 @@
+.conversationStatus,
+.conversationStatusSizer {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+.conversationStatus {
+	max-inline-size: 69ch;
+	overflow-wrap: anywhere;
+}
+.conversationStatus > *,
+.conversationStatusSizer > * {
+	grid-area: 1 / 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.conversationStatusCopy {
+		animation: conversation-status-appear 180ms ease-out;
+	}
+}
+@keyframes conversation-status-appear {
+	from {
+		opacity: 0.65;
+	}
+	to {
+		opacity: 1;
+	}
+}
+.conversationStatusSizer {
+	visibility: hidden;
+	pointer-events: none;
+}
+.conversationStatus [data-tone="info"] {
+	color: var(--accent);
+}
+.conversationStatus [data-tone="warning"] {
+	color: #f2cc87;
+}

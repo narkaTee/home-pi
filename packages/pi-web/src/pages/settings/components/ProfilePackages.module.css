@@ -1,0 +1,31 @@
+.profilePackages > h3 {
+	margin-bottom: 12px;
+}
+
+.profilePackages {
+	display: grid;
+	gap: 12px;
+}
+.profilePackages p {
+	font-size: 0.875rem;
+}
+.trustNotice {
+	padding: 12px;
+	border: 1px solid #625234;
+	border-radius: 6px;
+	background: #29251d;
+	color: #f2cc87;
+}
+.profilePackage {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+	border-top: 1px solid var(--border);
+	padding: 12px 0 0;
+	overflow-wrap: anywhere;
+}
+.profilePackage p {
+	color: var(--muted);
+}

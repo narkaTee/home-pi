@@ -7,6 +7,7 @@ import {
 	untrack,
 } from "solid-js";
 import type { ConversationOperationStatus } from "../conversation-state";
+import styles from "./ConversationStatus.module.css";
 
 export type ConversationStatusKind =
 	| ConversationOperationStatus
@@ -84,15 +85,17 @@ export default function ConversationStatus(props: {
 	const tone = () =>
 		visible() === "idle" ? "idle" : warning(visible()) ? "warning" : "info";
 	return (
-		<div class="conversation-status">
+		<div class={styles.conversationStatus}>
 			<p role="status" aria-atomic="true" data-tone={tone()}>
 				<Show when={visible()} keyed>
 					{(kind) => (
-						<span class="conversation-status-copy">{statusCopy[kind]}</span>
+						<span class={styles.conversationStatusCopy}>
+							{statusCopy[kind]}
+						</span>
 					)}
 				</Show>
 			</p>
-			<div class="conversation-status-sizer" aria-hidden="true">
+			<div class={styles.conversationStatusSizer} aria-hidden="true">
 				<For each={reservedStatuses}>{(copy) => <span>{copy}</span>}</For>
 			</div>
 		</div>

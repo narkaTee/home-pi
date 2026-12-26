@@ -1,4 +1,5 @@
 import { createMemo, For, Show } from "solid-js";
+import styles from "./ProfileSettingsFields.module.css";
 
 const thinkingLevels = [
 	"off",
@@ -72,7 +73,7 @@ export default function ProfileSettingsFields(props: {
 		setField("retry", Object.keys(next).length ? next : undefined);
 	}
 	return (
-		<fieldset class="profile-settings-fields" disabled={props.busy}>
+		<fieldset class={styles.profileSettingsFields} disabled={props.busy}>
 			<legend>Profile overrides</legend>
 			<p>
 				Not set leaves the setting to Pi. Other settings are available in JSON.

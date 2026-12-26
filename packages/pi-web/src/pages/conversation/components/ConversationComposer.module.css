@@ -1,0 +1,39 @@
+.composer,
+.historyNote {
+	padding: 16px var(--panel-padding);
+	border-top: 1px solid var(--border);
+}
+
+.historyNote {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	flex-wrap: wrap;
+}
+.composerStart {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 24px var(--panel-padding) 0;
+}
+.composerStartIcon {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 36px;
+	height: 36px;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--radius);
+	background: var(--accent-wash);
+	color: var(--accent);
+}
+.composerStartIcon svg {
+	width: 18px;
+	height: 18px;
+}
+.composerStart + .composer {
+	border-top: 0;
+}
+.composerStart + .composer textarea {
+	min-height: 104px;
+}

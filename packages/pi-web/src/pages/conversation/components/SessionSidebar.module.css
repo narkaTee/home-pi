@@ -1,0 +1,57 @@
+.sessionSidebarProfile,
+.sessionSidebarBody {
+	display: grid;
+	gap: 12px;
+	padding: 16px;
+}
+.sessionSidebarProfile {
+	gap: 6px;
+	border-bottom: 1px solid var(--border);
+}
+.sessionSidebarBody h2 {
+	font-size: 1.05rem;
+}
+.sessionStart {
+	width: 100%;
+	justify-content: flex-start;
+	gap: 12px;
+	border-color: var(--border);
+	border-radius: var(--radius);
+	background: transparent;
+	color: var(--muted);
+	font-weight: 550;
+}
+.sessionStart:disabled {
+	opacity: 0.65;
+}
+.sessionStart svg {
+	width: 16px;
+	height: 16px;
+	flex: none;
+}
+
+.sessionSidebarProfile select {
+	margin-bottom: 0;
+}
+.sessionSidebarBody .sessions {
+	margin-top: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.sessionStart {
+		transition:
+			opacity 160ms ease,
+			border-color 160ms ease,
+			background-color 160ms ease;
+	}
+	.sessionStart:disabled {
+		transition-delay: 120ms, 0ms, 0ms;
+	}
+}
+
+@media (hover: hover) {
+	.sessionStart:not(:disabled):hover {
+		background: var(--raised);
+		color: var(--text);
+	}
+}

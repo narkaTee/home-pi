@@ -1,4 +1,5 @@
 import { createSignal, type Element, Show } from "solid-js";
+import styles from "./ImageViewer.module.css";
 
 export type ImagePreview = { url: string; alt: string; filename?: string };
 export type OpenImagePreview = (
@@ -30,7 +31,7 @@ export default function ImageViewer(props: {
 		<>
 			{props.children(openPreview)}
 			<dialog
-				class="image-viewer"
+				class={styles.imageViewer}
 				aria-label="Image preview"
 				ref={dialog}
 				onClose={() => {
@@ -39,7 +40,7 @@ export default function ImageViewer(props: {
 					trigger = undefined;
 				}}
 			>
-				<div class="viewer-actions actions">
+				<div class="actions">
 					<Show when={preview()}>
 						{(image) => (
 							<a

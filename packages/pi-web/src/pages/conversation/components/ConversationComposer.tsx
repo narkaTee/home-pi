@@ -1,5 +1,6 @@
 import { Show } from "solid-js";
 import ComposerStart from "./ComposerStart";
+import styles from "./ConversationComposer.module.css";
 import ImagePrompt from "./ImagePrompt";
 import Prompt from "./Prompt";
 
@@ -81,7 +82,7 @@ export default function ConversationComposer(props: {
 				</Prompt>
 			</Show>
 			<Show when={props.readOnly}>
-				<div class="history-note">
+				<div class={styles.historyNote}>
 					<span class="tag">Read only</span>
 					<p>Image task history is view only.</p>
 				</div>

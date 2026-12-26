@@ -8,6 +8,8 @@ import SharedSettings, {
 	createSharedSettings,
 } from "./components/SharedSettings";
 import { createProfileEditor } from "./profile-editor-state";
+import styles from "./SettingsPage.module.css";
+import tabs from "./SettingsTabs.module.css";
 
 export default function SettingsPage() {
 	const context = useAppContext();
@@ -53,7 +55,7 @@ export default function SettingsPage() {
 				</p>
 			}
 		>
-			<section class="page" aria-labelledby="settings-title">
+			<section aria-labelledby="settings-title">
 				<header class="page-heading">
 					<h1 id="settings-title">Settings</h1>
 					<p>
@@ -61,7 +63,10 @@ export default function SettingsPage() {
 						add capabilities.
 					</p>
 				</header>
-				<fieldset class="view-tabs" aria-label="Settings sections">
+				<fieldset
+					class={[tabs.viewTabs, tabs.topTabs]}
+					aria-label="Settings sections"
+				>
 					<button
 						type="button"
 						aria-pressed={section() === "profiles" ? "true" : "false"}
@@ -96,16 +101,16 @@ export default function SettingsPage() {
 					/>
 					<Show when={profile.id()} keyed>
 						{(id) => (
-							<div class="profile-content">
+							<div class={styles.profileContent}>
 								<header class="panel">
 									<div class="panel-heading">
 										<div>
-											<p class="eyebrow">Selected profile</p>
+											<p class={styles.eyebrow}>Selected profile</p>
 											<h2>{profiles().find((item) => item.id === id)?.name}</h2>
 										</div>
 									</div>
 									<fieldset
-										class="view-tabs panel-tabs"
+										class={[tabs.viewTabs, tabs.panelTabs]}
 										aria-label="Selected profile views"
 									>
 										<button
@@ -155,7 +160,11 @@ export default function SettingsPage() {
 						)}
 					</Show>
 					<p
-						class={["status", "settings-status", { error: profile.error() }]}
+						class={[
+							"status",
+							styles.settingsStatus,
+							{ error: profile.error() },
+						]}
 						role="status"
 						aria-live="polite"
 					>

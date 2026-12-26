@@ -1,5 +1,7 @@
 import { For } from "solid-js";
 import type { Profile } from "../../../api";
+import selection from "../../../styles/SelectionList.module.css";
+import styles from "./ProfileList.module.css";
 
 export default function ProfileList(props: {
 	profiles: Profile[];
@@ -9,8 +11,8 @@ export default function ProfileList(props: {
 	onSelect: (id: string) => void;
 }) {
 	return (
-		<aside class="panel sidebar" aria-label="Profiles">
-			<div class="list-heading">
+		<aside class={["panel", styles.sidebar]} aria-label="Profiles">
+			<div class={styles.listHeading}>
 				<h3>Profiles</h3>
 				<button
 					type="button"
@@ -21,13 +23,13 @@ export default function ProfileList(props: {
 					New
 				</button>
 			</div>
-			<ul class="profile-list">
+			<ul class={selection.profileList}>
 				<For each={props.profiles}>
 					{(profile) => (
 						<li>
 							<button
 								type="button"
-								class="profile-item"
+								class={selection.profileItem}
 								aria-current={
 									profile.id === props.selectedId ? "true" : undefined
 								}

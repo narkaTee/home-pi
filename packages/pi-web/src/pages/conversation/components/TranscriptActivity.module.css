@@ -1,0 +1,112 @@
+.chatMessage {
+	display: grid;
+	gap: 8px;
+	padding: 16px 0;
+	border-bottom: 1px solid var(--border);
+}
+.chatMessage:last-child {
+	border-bottom: 0;
+}
+.chatMessage h3 {
+	text-transform: capitalize;
+	color: var(--accent);
+}
+
+.chatMessage:has(> :is(.activityRow, .activityDisclosure, .toolCallBlock)) {
+	row-gap: 0;
+}
+.chatMessage:has(> :is(.activityRow, .activityDisclosure, .toolCallBlock))
+	> h3 {
+	margin-block-end: 4px;
+}
+.chatMessage
+	> :is(.activityRow, .activityDisclosure, .toolCallBlock)
+	+ .responseText {
+	margin-block-start: 8px;
+}
+.activityRow {
+	display: grid;
+	grid-template-columns: 16px minmax(0, 1fr) 16px;
+	align-items: center;
+	gap: 8px;
+	min-height: 28px;
+	padding-block: 4px;
+	font-size: 0.875rem;
+	overflow-wrap: anywhere;
+}
+.activityRow code {
+	font-size: 0.8125rem;
+}
+summary.activityRow {
+	list-style: none;
+	border-radius: 4px;
+	color: var(--text);
+	font-weight: 400;
+}
+summary.activityRow::-webkit-details-marker {
+	display: none;
+}
+.activityIcon {
+	width: 16px;
+	height: 16px;
+	color: var(--muted);
+}
+.activityDisclosure[open] > summary .activityChevron {
+	transform: rotate(90deg);
+}
+.activityDetail {
+	padding-block: 4px 8px;
+	padding-inline-start: 24px;
+}
+@media (hover: hover) {
+	summary.activityRow:hover {
+		background: var(--raised);
+	}
+}
+@media (pointer: coarse) {
+	summary.activityRow {
+		min-height: 44px;
+	}
+}
+.thinkingSummary {
+	font-size: 0.875rem;
+}
+.thinkingNoSummary {
+	color: var(--muted);
+	font-size: 0.75rem;
+}
+
+.activityDetail pre {
+	margin: 0;
+}
+.toolCallBlock {
+	min-width: 0;
+}
+.toolCallValues,
+.toolCallValue {
+	display: grid;
+	min-width: 0;
+}
+.toolCallValues {
+	gap: 12px;
+}
+.toolCallValue {
+	gap: 4px;
+	margin: 0;
+}
+.toolCallValue figcaption {
+	color: var(--muted);
+	font-size: 0.875rem;
+	font-weight: 650;
+}
+.toolCallValue pre {
+	font-size: 0.8125rem;
+}
+.toolCallValue pre code {
+	font: inherit;
+}
+
+.toolCallImage {
+	margin: 8px 0 8px 24px;
+	max-width: calc(100% - 24px);
+}

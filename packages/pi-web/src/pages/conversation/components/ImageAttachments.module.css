@@ -1,0 +1,43 @@
+.attachImages {
+	margin-inline-end: auto;
+}
+.attachmentPreviews {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	list-style: none;
+	margin: 0 0 12px;
+	padding: 0;
+}
+.attachmentPreview {
+	position: relative;
+}
+
+.attachmentPreview img {
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	background: var(--field);
+}
+.attachmentPreview img {
+	display: block;
+	width: 88px;
+	height: 88px;
+	object-fit: contain;
+}
+.attachmentPreview :where(button) {
+	position: absolute;
+	inset: 2px 2px auto auto;
+	min-height: 32px;
+	width: 32px;
+	padding: 0;
+	background: var(--surface);
+	color: var(--text);
+	border-color: var(--border);
+}
+
+@media (pointer: coarse) {
+	.attachmentPreview button {
+		width: 44px;
+		min-height: 44px;
+	}
+}

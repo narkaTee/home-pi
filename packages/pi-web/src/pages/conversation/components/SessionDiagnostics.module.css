@@ -1,0 +1,16 @@
+.diagnostics {
+	padding: 16px var(--panel-padding);
+	border-top: 1px solid var(--border);
+}
+.diagnostics p {
+	color: var(--muted);
+	font-size: 0.875rem;
+	margin-bottom: 8px;
+}
+
+.diagnostics[open] summary {
+	margin-bottom: 8px;
+}
+.diagnostics textarea {
+	margin: 0;
+}

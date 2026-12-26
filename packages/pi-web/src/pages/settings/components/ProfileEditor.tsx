@@ -1,5 +1,6 @@
 import { createSignal, For, Show, untrack } from "solid-js";
 import type { createProfileEditor } from "../profile-editor-state";
+import styles from "../SettingsTabs.module.css";
 import ProfileSettingsFields from "./ProfileSettingsFields";
 
 export default function ProfileEditor(props: {
@@ -17,15 +18,15 @@ export default function ProfileEditor(props: {
 	return (
 		<form
 			aria-label="Profile editor"
-			class="profile-editor panel-body"
+			class="panel-body"
 			onSubmit={(event) => {
 				event.preventDefault();
 				if (!jsonError()) void state.save();
 			}}
 		>
-			<header class="editor-heading">
+			<header class={styles.editorHeading}>
 				<h3>Configuration</h3>
-				<fieldset class="editor-modes" aria-label="Settings editor mode">
+				<fieldset class={styles.editorModes} aria-label="Settings editor mode">
 					<button
 						type="button"
 						class={mode() === "form" ? undefined : "secondary"}
@@ -98,7 +99,7 @@ export default function ProfileEditor(props: {
 						/>
 						<p
 							id="profile-json-error"
-							class="status error json-error"
+							class={["status", "error", styles.jsonError]}
 							aria-live="polite"
 						>
 							{jsonError() &&

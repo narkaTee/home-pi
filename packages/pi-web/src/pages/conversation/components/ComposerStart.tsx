@@ -1,7 +1,8 @@
+import styles from "./ConversationComposer.module.css";
 export default function ComposerStart(props: { image: boolean }) {
 	return (
-		<header class="composer-start">
-			<span class="composer-start-icon">
+		<header class={styles.composerStart}>
+			<span class={styles.composerStartIcon}>
 				<svg
 					aria-hidden="true"
 					viewBox="0 0 24 24"

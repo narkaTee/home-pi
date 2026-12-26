@@ -5,15 +5,16 @@ import { AppContext } from "./app-context";
 import { createConversationState } from "./pages/conversation/conversation-state";
 import { Router } from "./router";
 import "./style.css";
+import styles from "./App.module.css";
 
 function Navigation(props: { settingsAllowed: boolean }) {
 	const location = useLocation();
 	// Match the logical pathname because automatic anchor matching ignores the hash.
 	const currentPath = () => location.pathname.replace(/\/+$/, "") || "/";
 	return (
-		<nav class="navigation" aria-label="Pages">
+		<nav class={styles.navigation} aria-label="Pages">
 			<a
-				class="nav-link"
+				class={styles.navLink}
 				href={Router.paths()}
 				aria-current={currentPath() === "/" ? "page" : "false"}
 			>
@@ -30,7 +31,7 @@ function Navigation(props: { settingsAllowed: boolean }) {
 			</a>
 			<Show when={props.settingsAllowed}>
 				<a
-					class="nav-link"
+					class={styles.navLink}
 					href={Router.paths.settings}
 					aria-current={currentPath() === "/settings" ? "page" : "false"}
 				>
@@ -89,9 +90,9 @@ export default function App() {
 		>
 			<Router>
 				{(props) => (
-					<div class="app-shell">
+					<div class={styles.appShell}>
 						<button
-							class="skip-link"
+							class={styles.skipLink}
 							type="button"
 							onClick={() => {
 								document.getElementById("workspace")?.focus();
@@ -99,8 +100,8 @@ export default function App() {
 						>
 							Skip to content
 						</button>
-						<aside class="app-rail" aria-label="Home Pi">
-							<div class="brand">
+						<aside class={styles.appRail} aria-label="Home Pi">
+							<div class={styles.brand}>
 								<svg
 									width="40"
 									height="40"
@@ -118,9 +119,9 @@ export default function App() {
 							</div>
 							<Navigation settingsAllowed={access() === "allowed"} />
 						</aside>
-						<main id="workspace" class="workspace" tabindex={-1}>
+						<main id="workspace" class={styles.workspace} tabindex={-1}>
 							<Loading fallback={<p>Loading…</p>}>{props.children}</Loading>
-							<p class="access-status" role="status" aria-live="polite">
+							<p class={styles.accessStatus} role="status" aria-live="polite">
 								{accessStatus()}
 							</p>
 						</main>

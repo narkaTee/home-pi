@@ -1,4 +1,5 @@
 import { type ParentProps, Show } from "solid-js";
+import styles from "./ConversationComposer.module.css";
 import ImageAttachments from "./ImageAttachments";
 import PromptInput from "./PromptInput";
 
@@ -19,7 +20,7 @@ export default function Prompt(
 ) {
 	return (
 		<form
-			class="composer"
+			class={styles.composer}
 			onSubmit={(event) => {
 				event.preventDefault();
 				props.onSend();

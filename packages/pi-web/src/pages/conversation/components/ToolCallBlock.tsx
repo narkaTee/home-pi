@@ -1,8 +1,8 @@
 import { Show } from "solid-js";
 import type { Message } from "../../../session-client";
 import ActivityIcon from "./ActivityIcon";
-
 import type { OpenImagePreview } from "./ImageViewer";
+import styles from "./TranscriptActivity.module.css";
 import TranscriptImage from "./TranscriptImage";
 
 export function generatedImageId(result?: Message) {
@@ -35,9 +35,9 @@ export default function ToolCallBlock(props: {
 		return id ? props.imageUrl?.(id) : undefined;
 	};
 	return (
-		<div class="tool-call-block">
-			<details class="activity-disclosure" open={props.open}>
-				<summary class="activity-row">
+		<div class={styles.toolCallBlock}>
+			<details class={styles.activityDisclosure} open={props.open}>
+				<summary class={styles.activityRow}>
 					<ActivityIcon kind="wrench" />
 					<code>
 						{props.name}
@@ -45,8 +45,8 @@ export default function ToolCallBlock(props: {
 					</code>
 					<ActivityIcon kind="chevron" />
 				</summary>
-				<div class="activity-detail tool-call-values">
-					<figure class="tool-call-value">
+				<div class={[styles.activityDetail, styles.toolCallValues]}>
+					<figure class={styles.toolCallValue}>
 						<figcaption>Input</figcaption>
 						<Show
 							when={props.input !== undefined}
@@ -57,7 +57,7 @@ export default function ToolCallBlock(props: {
 							</pre>
 						</Show>
 					</figure>
-					<figure class="tool-call-value">
+					<figure class={styles.toolCallValue}>
 						<figcaption>Output</figcaption>
 						<Show when={props.error}>
 							{(error) => <p class="status error">{error()}</p>}
@@ -88,7 +88,7 @@ export default function ToolCallBlock(props: {
 						url={url()}
 						alt="Generated result"
 						label="Open generated image"
-						class="tool-call-image"
+						class={styles.toolCallImage}
 						openPreview={props.openPreview}
 					/>
 				)}

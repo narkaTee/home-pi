@@ -5,6 +5,7 @@ import ChatMessage from "./ChatMessage";
 import { savedToolResults } from "./chat-tool-results";
 import type { OpenImagePreview } from "./ImageViewer";
 import ToolCallBlock from "./ToolCallBlock";
+import styles from "./Transcript.module.css";
 
 export default function ChatTranscript(props: {
 	messages: Message[];
@@ -18,7 +19,12 @@ export default function ChatTranscript(props: {
 	const liveTool = (id: string) => props.tools[id];
 	return (
 		<>
-			<section class="transcript" aria-label="Transcript" tabindex={-1}>
+			<section
+				class={styles.transcript}
+				data-chat-transcript
+				aria-label="Transcript"
+				tabindex={-1}
+			>
 				<For
 					each={props.messages.filter(
 						(item) => item.role !== "system" && !saved().inline.has(item),
@@ -48,7 +54,7 @@ export default function ChatTranscript(props: {
 				</Show>
 			</section>
 			<Show when={Object.keys(props.tools).length}>
-				<section class="tool-activity" aria-label="Tool activity">
+				<section class={styles.toolActivity} aria-label="Tool activity">
 					<h3>Tool activity</h3>
 					<For each={Object.values(props.tools)}>
 						{(tool) => (

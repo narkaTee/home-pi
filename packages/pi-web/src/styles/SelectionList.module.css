@@ -1,0 +1,24 @@
+.profileList {
+	list-style: none;
+	padding: 0;
+	margin: 12px 0 0;
+	display: grid;
+	gap: 6px;
+}
+
+.profileItem {
+	display: block;
+	width: 100%;
+	text-align: left;
+	color: var(--text);
+	background: transparent;
+	border-color: transparent;
+	overflow-wrap: anywhere;
+}
+
+.profileItem[aria-current="true"] {
+	border-color: #3e5a65;
+	background: var(--accent-wash);
+	color: var(--accent);
+	font-weight: 650;
+}

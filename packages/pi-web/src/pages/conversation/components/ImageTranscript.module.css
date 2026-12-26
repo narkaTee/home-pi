@@ -1,0 +1,14 @@
+.imageTranscriptSection {
+	display: grid;
+	gap: 8px;
+	padding: 16px 0;
+}
+.imageTranscriptSection + .imageTranscriptSection {
+	border-top: 1px solid var(--border);
+}
+.imageTranscriptSection h3 {
+	color: var(--accent);
+}
+.promptHeading {
+	inline-size: fit-content;
+}

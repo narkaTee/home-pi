@@ -1,5 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 import type { PackageAction, ProfilePackage } from "../profile-editor-state";
+import styles from "./ProfilePackages.module.css";
 
 export default function ProfilePackages(props: {
 	busy: boolean;
@@ -12,11 +13,11 @@ export default function ProfilePackages(props: {
 	const [source, setSource] = createSignal("");
 	return (
 		<section
-			class="profile-packages panel-body"
+			class={[styles.profilePackages, "panel-body"]}
 			aria-labelledby="profile-packages-title"
 		>
 			<h3 id="profile-packages-title">Packages</h3>
-			<p class="trust-notice">
+			<p class={styles.trustNotice}>
 				Packages can run code with the server’s permissions.{" "}
 				<b>Install sources you trust.</b> Changes load in fresh sessions.
 			</p>
@@ -76,7 +77,7 @@ export default function ProfilePackages(props: {
 				}
 			>
 				{(pkg) => (
-					<div class="profile-package">
+					<div class={styles.profilePackage}>
 						<div>
 							<code>{pkg.source}</code>
 							<p>

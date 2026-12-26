@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import ConversationStatus, {
 	type ConversationStatusKind,
 } from "./ConversationStatus";
+import styles from "./ConversationStatus.module.css";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -72,7 +73,7 @@ test("shows even a brief capability check immediately and holds it until readabl
 
 test("shows warnings immediately without replacing the live region or its sizing copy", () => {
 	const { container, status, change } = setup("connecting");
-	const sizer = container.querySelector(".conversation-status-sizer");
+	const sizer = container.querySelector(`.${styles.conversationStatusSizer}`);
 	expect(sizer).toHaveAttribute("aria-hidden", "true");
 	expect(sizer).toHaveTextContent(
 		"Profile model unavailable. Select another profile or check Settings.",
@@ -86,7 +87,9 @@ test("shows warnings immediately without replacing the live region or its sizing
 	advance(100);
 	expect(status).toHaveTextContent("Profile model unavailable.");
 	advance(500);
-	expect(container.querySelector(".conversation-status-sizer")).toBe(sizer);
+	expect(container.querySelector(`.${styles.conversationStatusSizer}`)).toBe(
+		sizer,
+	);
 	expect(status).toHaveTextContent(
 		"Start a session or pick up an earlier conversation.",
 	);

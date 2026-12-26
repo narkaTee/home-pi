@@ -1,5 +1,6 @@
 import { createSignal, Show } from "solid-js";
 import type { Message, SessionEvent } from "../../../session-client";
+import styles from "./SessionDiagnostics.module.css";
 
 export default function SessionDiagnostics(props: {
 	messages: Message[];
@@ -8,7 +9,7 @@ export default function SessionDiagnostics(props: {
 	const [diagnosticsOpen, setDiagnosticsOpen] = createSignal(false);
 	return (
 		<details
-			class="diagnostics"
+			class={styles.diagnostics}
 			onToggle={(event) => setDiagnosticsOpen(event.currentTarget.open)}
 		>
 			<summary>Session diagnostics</summary>
