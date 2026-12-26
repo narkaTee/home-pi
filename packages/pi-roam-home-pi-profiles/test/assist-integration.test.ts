@@ -81,6 +81,74 @@ test("the worker sees tool results, but only tools offered on the current turn r
 	});
 });
 
+test("an active conversation rejects an overlapping turn and accepts a later one", async (t) => {
+	const env = await createRoamFixture(t);
+	const profile = await createConversationProfile(env, [
+		callAnswer("ha_assist", { name: stateTool.name, arguments: args }),
+		"First reply.",
+		"Later reply.",
+	]);
+	const { headers } = await pairProfile(env, profile.thing);
+	const connection = { url: profile.socketUrl, headers };
+	const conversationId = "active-chat";
+	const toolRequested = Promise.withResolvers<void>();
+	const toolResult = Promise.withResolvers<typeof state>();
+	const first = runAssist({
+		...connection,
+		offer: assistOffer({ conversationId, tools: [stateTool] }),
+		onToolCall: () => {
+			toolRequested.resolve();
+			return toolResult.promise;
+		},
+	});
+
+	let overlapping: Awaited<ReturnType<typeof runAssist>>;
+	try {
+		await Promise.race([
+			toolRequested.promise,
+			first.then(() =>
+				assert.fail("First turn closed before asking for a tool"),
+			),
+		]);
+		overlapping = await runAssist({
+			...connection,
+			offer: assistOffer({
+				conversationId,
+				messages: [{ role: "user", text: "Can you answer while busy?" }],
+			}),
+		});
+	} finally {
+		toolResult.resolve(state);
+	}
+
+	assert.deepEqual((await first).reply, {
+		kind: "reply",
+		text: "First reply.",
+	});
+	assert.deepEqual(overlapping, {
+		reply: { kind: "provider_failed" },
+		code: 1005,
+		toolCalls: [],
+	});
+	const sessions = (await assistSessions(env, 1)).map(
+		({ workspace }) => workspace,
+	);
+	assert.equal(sessions.length, 1);
+
+	const later = await runAssist({
+		...connection,
+		offer: assistOffer({
+			conversationId,
+			messages: [{ role: "user", text: "How about now?" }],
+		}),
+	});
+	assert.deepEqual(later.reply, { kind: "reply", text: "Later reply." });
+	assert.deepEqual(
+		(await assistSessions(env, 1)).map(({ workspace }) => workspace),
+		sessions,
+	);
+});
+
 test("an uncertain action result fails the turn without replaying the action", async (t) => {
 	const env = await createRoamFixture(t);
 	const action = callAnswer("ha_assist", {
