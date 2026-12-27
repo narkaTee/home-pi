@@ -11,37 +11,40 @@ export default function ProfileList(props: {
 	onSelect: (id: string) => void;
 }) {
 	return (
-		<aside class={["panel", styles.sidebar]} aria-label="Profiles">
-			<div class={styles.listHeading}>
-				<h3>Profiles</h3>
+		<aside class="panel" aria-labelledby="profiles-list-heading">
+			<header class={styles.listHeading}>
+				<h2 id="profiles-list-heading">Profiles</h2>
+			</header>
+			<div class={styles.listBody}>
 				<button
 					type="button"
-					class="secondary"
+					class={["secondary", styles.newProfile]}
+					aria-label="New profile"
 					disabled={props.busy}
 					onClick={() => props.onCreate()}
 				>
-					New
+					<span aria-hidden="true">+</span> New
 				</button>
+				<ul class={[selection.profileList, styles.profiles]}>
+					<For each={props.profiles}>
+						{(profile) => (
+							<li>
+								<button
+									type="button"
+									class={selection.profileItem}
+									aria-current={
+										profile.id === props.selectedId ? "true" : undefined
+									}
+									disabled={props.busy}
+									onClick={() => props.onSelect(profile.id)}
+								>
+									{profile.name}
+								</button>
+							</li>
+						)}
+					</For>
+				</ul>
 			</div>
-			<ul class={selection.profileList}>
-				<For each={props.profiles}>
-					{(profile) => (
-						<li>
-							<button
-								type="button"
-								class={selection.profileItem}
-								aria-current={
-									profile.id === props.selectedId ? "true" : undefined
-								}
-								disabled={props.busy}
-								onClick={() => props.onSelect(profile.id)}
-							>
-								{profile.name}
-							</button>
-						</li>
-					)}
-				</For>
-			</ul>
 		</aside>
 	);
 }

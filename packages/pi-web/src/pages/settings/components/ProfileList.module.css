@@ -1,13 +1,27 @@
-.sidebar {
+.listHeading,
+.listBody {
 	padding: 16px;
 }
+
 .listHeading {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	justify-content: space-between;
-	flex-wrap: wrap;
+	border-bottom: 1px solid var(--border);
 }
-.listHeading h3 {
+
+.listHeading h2 {
 	font-size: 1.05rem;
+}
+
+.listBody {
+	display: grid;
+	gap: 6px;
+}
+
+.listBody .profiles {
+	margin: 0;
+}
+
+.newProfile {
+	width: 100%;
+	justify-content: flex-start;
+	gap: 8px;
 }

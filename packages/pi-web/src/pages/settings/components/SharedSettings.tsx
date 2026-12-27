@@ -1,7 +1,7 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { api, jsonObject, jsonOptions, message } from "../../../api";
-import pageStyles from "../SettingsPage.module.css";
 import tabs from "../SettingsTabs.module.css";
+import SettingsDetail from "./SettingsDetail";
 import styles from "./SharedSettings.module.css";
 
 export function createSharedSettings() {
@@ -99,6 +99,11 @@ const views = [
 	{ file: "models.json", label: "Model definitions" },
 	{ file: "auth.json", label: "Credentials" },
 ] as const;
+const providerViews = views.map(({ file, label }) => ({
+	id: file,
+	label,
+	controls: "provider-editor",
+}));
 const defaultFields = [
 	{
 		key: "defaultProvider",
@@ -137,40 +142,19 @@ export default function SharedSettings(props: {
 		state.setText(`${JSON.stringify(data, null, 2)}\n`);
 	}
 	return (
-		<div class={styles.providerContent}>
-			<section class="panel" aria-labelledby="providers-heading">
-				<header class="panel-heading">
-					<div>
-						<p class={pageStyles.eyebrow}>Shared across profiles</p>
-						<h2 id="providers-heading">Providers</h2>
-						<p class="muted">
-							Manage the defaults, model definitions, and credentials available
-							to all profiles.
-						</p>
-					</div>
-				</header>
-				<fieldset
-					class={[tabs.viewTabs, tabs.panelTabs]}
-					aria-label="Provider views"
-				>
-					<For each={views}>
-						{({ file, label }) => (
-							<button
-								type="button"
-								aria-pressed={state.file() === file ? "true" : "false"}
-								aria-controls="provider-editor"
-								disabled={state.busy()}
-								onClick={() => {
-									if (state.file() !== file && state.changeFile(file))
-										setShowCredentials(false);
-								}}
-							>
-								{label}
-							</button>
-						)}
-					</For>
-				</fieldset>
-			</section>
+		<SettingsDetail
+			headingId="providers-heading"
+			title="Providers"
+			eyebrow="Shared across profiles"
+			description="Manage the defaults, model definitions, and credentials available to all profiles."
+			viewsLabel="Provider views"
+			views={providerViews}
+			activeView={state.file()}
+			disabled={state.busy()}
+			onViewChange={(file) => {
+				if (state.changeFile(file)) setShowCredentials(false);
+			}}
+		>
 			<section
 				class="panel"
 				id="provider-editor"
@@ -322,6 +306,6 @@ export default function SharedSettings(props: {
 					</button>
 				</footer>
 			</section>
-		</div>
+		</SettingsDetail>
 	);
 }

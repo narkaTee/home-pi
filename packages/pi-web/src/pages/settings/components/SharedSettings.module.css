@@ -1,9 +1,3 @@
-.providerContent {
-	display: grid;
-	gap: 16px;
-	min-width: 0;
-}
-
 .fieldHint {
 	display: block;
 	font-weight: 400;

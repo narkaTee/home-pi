@@ -5,12 +5,25 @@ import ProfileEditor from "./components/ProfileEditor";
 import ProfileList from "./components/ProfileList";
 import ProfilePackages from "./components/ProfilePackages";
 import ServerEnvironment from "./components/ServerEnvironment";
+import SettingsDetail from "./components/SettingsDetail";
 import SharedSettings, {
 	createSharedSettings,
 } from "./components/SharedSettings";
 import { createProfileEditor } from "./profile-editor-state";
 import styles from "./SettingsPage.module.css";
 import tabs from "./SettingsTabs.module.css";
+
+const serverViews = [
+	{ id: "environment", label: "Environment", controls: "server-environment" },
+] as const;
+const profileViews = [
+	{
+		id: "configuration",
+		label: "Configuration",
+		controls: "profile-configuration",
+	},
+	{ id: "packages", label: "Packages", controls: "profile-packages" },
+] as const;
 
 export default function SettingsPage() {
 	const context = useAppContext();
@@ -98,32 +111,17 @@ export default function SettingsPage() {
 				</fieldset>
 				<div id="settings-server" hidden={section() !== "server"}>
 					<Show when={section() === "server"}>
-						<div class={styles.panelStack}>
-							<section class="panel" aria-labelledby="server-heading">
-								<header class="panel-heading">
-									<div>
-										<p class={styles.eyebrow}>Shared across profiles</p>
-										<h2 id="server-heading">Server</h2>
-										<p class="muted">
-											Manage settings for the running Pi server.
-										</p>
-									</div>
-								</header>
-								<fieldset
-									class={[tabs.viewTabs, tabs.panelTabs]}
-									aria-label="Server views"
-								>
-									<button
-										type="button"
-										aria-pressed="true"
-										aria-controls="server-environment"
-									>
-										Environment
-									</button>
-								</fieldset>
-							</section>
+						<SettingsDetail
+							headingId="server-heading"
+							title="Server"
+							eyebrow="Shared across profiles"
+							description="Manage settings for the running Pi server."
+							viewsLabel="Server views"
+							views={serverViews}
+							activeView="environment"
+						>
 							<ServerEnvironment />
-						</div>
+						</SettingsDetail>
 					</Show>
 				</div>
 				<div
@@ -140,40 +138,17 @@ export default function SettingsPage() {
 					/>
 					<Show when={profile.id()} keyed>
 						{(id) => (
-							<div class={styles.panelStack}>
-								<header class="panel">
-									<div class="panel-heading">
-										<div>
-											<p class={styles.eyebrow}>Selected profile</p>
-											<h2>{profiles().find((item) => item.id === id)?.name}</h2>
-										</div>
-									</div>
-									<fieldset
-										class={[tabs.viewTabs, tabs.panelTabs]}
-										aria-label="Selected profile views"
-									>
-										<button
-											type="button"
-											aria-pressed={
-												profileView() === "configuration" ? "true" : "false"
-											}
-											aria-controls="profile-configuration"
-											onClick={() => setProfileView("configuration")}
-										>
-											Configuration
-										</button>
-										<button
-											type="button"
-											aria-pressed={
-												profileView() === "packages" ? "true" : "false"
-											}
-											aria-controls="profile-packages"
-											onClick={() => setProfileView("packages")}
-										>
-											Packages
-										</button>
-									</fieldset>
-								</header>
+							<SettingsDetail
+								headingId="selected-profile-heading"
+								title={
+									profiles().find((item) => item.id === id)?.name ?? "Profile"
+								}
+								eyebrow="Selected profile"
+								viewsLabel="Selected profile views"
+								views={profileViews}
+								activeView={profileView()}
+								onViewChange={setProfileView}
+							>
 								<div
 									id="profile-configuration"
 									class="panel"
@@ -195,7 +170,7 @@ export default function SettingsPage() {
 										onReload={profile.reloadPackages}
 									/>
 								</div>
-							</div>
+							</SettingsDetail>
 						)}
 					</Show>
 					<p
