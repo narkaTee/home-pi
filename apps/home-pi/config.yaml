@@ -7,6 +7,7 @@ arch: [amd64, aarch64]
 # Supervisor defaults to admin-only Ingress on port 8099.
 ingress: true
 panel_title: Home Pi
+panel_icon: mdi:console
 stage: experimental
 options:
   brave_search_api_key: ""
