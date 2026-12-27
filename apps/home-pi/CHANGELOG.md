@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
 
 - Run Pi on Home Assistant OS with an administrator-only web interface. Supervisor 2026.10.4 or later is required for Ingress.
 - Configure shared providers and persistent profiles with separate workspaces and per-profile packages. Start a new session after changing profile settings or packages.
