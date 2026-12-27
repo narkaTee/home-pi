@@ -30,18 +30,31 @@ export default function ServerEnvironment() {
 	onSettled(() => {
 		void run(load);
 	});
+	async function refreshAfterChange(success: string) {
+		setStatus(success);
+		try {
+			await load();
+		} catch (error) {
+			setStatus(
+				`${success} Could not refresh the variable list: ${message(error)}`,
+			);
+		}
+	}
 	function save(event: SubmitEvent) {
 		event.preventDefault();
-		if (busy() || !name()) return;
+		const item = name();
+		if (busy() || !item) return;
 		void run(async () => {
 			await api(
-				`api/environment/${encodeURIComponent(name())}`,
+				`api/environment/${encodeURIComponent(item)}`,
 				jsonOptions("PUT", { value: value() }),
 			);
+			setNames((current) => [...new Set([...(current ?? []), item])].sort());
 			setName("");
 			setValue("");
-			await load();
-			setStatus("Saved. The process environment has been updated.");
+			await refreshAfterChange(
+				"Saved. The process environment has been updated.",
+			);
 		});
 	}
 	function remove(item: string) {
@@ -50,8 +63,10 @@ export default function ServerEnvironment() {
 			await api(`api/environment/${encodeURIComponent(item)}`, {
 				method: "DELETE",
 			});
-			await load();
-			setStatus("Deleted. The process environment has been updated.");
+			setNames((current) => current?.filter((name) => name !== item));
+			await refreshAfterChange(
+				"Deleted. The process environment has been updated.",
+			);
 		});
 	}
 	return (

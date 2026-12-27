@@ -60,18 +60,48 @@ test("lists names in a table and replaces a variable using a masked input", asyn
 	expect(value).toHaveValue("");
 });
 
-test("shows a themed error after a failed delete and the empty table after retry", async () => {
+test("shows a saved variable even when the list refresh fails", async () => {
+	vi.mocked(api)
+		.mockResolvedValueOnce({ names: ["OTHER"] })
+		.mockResolvedValueOnce({ saved: true })
+		.mockRejectedValueOnce(new Error("Refresh failed"));
+	render(() => <ServerEnvironment />);
+	await screen.findByRole("rowheader", { name: "OTHER" });
+	fireEvent.input(screen.getByLabelText("Variable name"), {
+		target: { value: "NEW_KEY" },
+	});
+	fireEvent.input(screen.getByLabelText("Value"), {
+		target: { value: "secret" },
+	});
+	flush();
+	fireEvent.submit(
+		screen.getByRole("form", { name: "Add or replace a variable" }),
+	);
+	expect(
+		await screen.findByText(
+			"Saved. The process environment has been updated. Could not refresh the variable list: Refresh failed",
+		),
+	).not.toHaveClass("error");
+	expect(screen.getByRole("rowheader", { name: "NEW_KEY" })).toBeVisible();
+	expect(screen.getByRole("rowheader", { name: "OTHER" })).toBeVisible();
+});
+
+test("distinguishes a failed delete from a failed refresh after a successful retry", async () => {
 	vi.spyOn(window, "confirm").mockReturnValue(true);
 	vi.mocked(api)
 		.mockResolvedValueOnce({ names: ["KEY"] })
 		.mockRejectedValueOnce(new Error("Delete failed"))
 		.mockResolvedValueOnce({ deleted: true })
-		.mockResolvedValueOnce({ names: [] });
+		.mockRejectedValueOnce(new Error("Refresh failed"));
 	render(() => <ServerEnvironment />);
 	const button = await screen.findByRole("button", { name: "Delete KEY" });
 	fireEvent.click(button);
 	expect(await screen.findByText("Delete failed")).toHaveClass("error");
 	fireEvent.click(button);
-	expect(await screen.findByText("No variables saved.")).toBeVisible();
-	expect(screen.getByRole("status")).not.toHaveClass("error");
+	expect(
+		await screen.findByText(
+			"Deleted. The process environment has been updated. Could not refresh the variable list: Refresh failed",
+		),
+	).not.toHaveClass("error");
+	expect(screen.getByText("No variables saved.")).toBeVisible();
 });

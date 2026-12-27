@@ -121,6 +121,26 @@ test("fallbacks are captured per process and restored after replacement or delet
 	}
 });
 
+test.each(["constructor", "toString", "__proto__"])(
+	"deletion does not restore an inherited object property for %s",
+	async (key) => {
+		const dir = await mkdtemp(join(tmpdir(), "pi-env-"));
+		const old = Object.hasOwn(process.env, key) ? process.env[key] : undefined;
+		try {
+			delete process.env[key];
+			const environment = new ServerEnvironment(dir);
+			await environment.change(key, "temporary");
+			expect(process.env[key]).toBe("temporary");
+			await environment.change(key, null);
+			expect(Object.hasOwn(process.env, key)).toBe(false);
+		} finally {
+			if (old === undefined) delete process.env[key];
+			else process.env[key] = old;
+			await rm(dir, { recursive: true, force: true });
+		}
+	},
+);
+
 test("failed writes do not change the process environment", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "pi-env-"));
 	const key = "PI_TEST_ENV_FAILED";

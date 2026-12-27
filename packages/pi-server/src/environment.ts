@@ -11,7 +11,11 @@ export class ServerEnvironment {
 	private readonly fallbacks = new Map<string, string | undefined>();
 	private writes: Promise<void> = Promise.resolve();
 	private setOverride(name: string, value: string) {
-		if (!this.fallbacks.has(name)) this.fallbacks.set(name, process.env[name]);
+		if (!this.fallbacks.has(name))
+			this.fallbacks.set(
+				name,
+				Object.hasOwn(process.env, name) ? process.env[name] : undefined,
+			);
 		process.env[name] = value;
 	}
 	private removeOverride(name: string) {
