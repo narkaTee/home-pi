@@ -1,12 +1,12 @@
 name: home-pi
 version: "0.1.0"
 slug: home_pi
-description: Experimental Pi prompt service
+description: Run Pi on Home Assistant OS with a web interface and persistent profiles.
 url: https://github.com/narkaTee/home-pi/tree/main/apps/home-pi
 arch: [amd64, aarch64]
 # Supervisor defaults to admin-only Ingress on port 8099.
 ingress: true
-panel_title: home-pi
+panel_title: Home Pi
 stage: experimental
 options:
   brave_search_api_key: ""
