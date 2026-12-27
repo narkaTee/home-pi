@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { expect, test } from "vitest";
+import { profiles, reply } from "../../test-utils/app-api";
 import { cleanUpWebTests, renderApp } from "../../test-utils/render-app";
 
 cleanUpWebTests();
@@ -280,6 +281,26 @@ test("shows capability checking on fast switches between chat and image profiles
 		expect(screen.getByRole("button", { name: "New session" })).toBeEnabled(),
 	);
 	expect(status).toHaveTextContent(checking);
+});
+
+test("keeps the composer when the profile list refreshes for the same profile", async () => {
+	let resolveProfiles!: (response: Response) => void;
+	const pendingProfiles = new Promise<Response>((resolve) => {
+		resolveProfiles = resolve;
+	});
+	const { fetch } = renderApp("#/", {
+		respond: (path) => (path === "api/profiles" ? pendingProfiles : undefined),
+	});
+	const composer = await screen.findByLabelText("Message");
+
+	resolveProfiles(reply(profiles));
+	await screen.findByRole("option", { name: "Test profile" });
+	expect(
+		fetch.mock.calls.filter(
+			([path]) => path === "api/profiles/default/capabilities",
+		),
+	).toHaveLength(1);
+	expect(screen.getByLabelText("Message")).toBe(composer);
 });
 
 test("selects the first available profile when there is no default profile", async () => {

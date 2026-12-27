@@ -1,4 +1,4 @@
-import { createEffect, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, onCleanup, Show } from "solid-js";
 import { useAppContext } from "../../app-context";
 import styles from "./ConversationPage.module.css";
 import ChatTranscript from "./components/ChatTranscript";
@@ -22,21 +22,21 @@ export default function ConversationPage() {
 			? target
 			: undefined;
 	};
+	const discoveryProfile = createMemo(() => {
+		const id = state.profile();
+		return connected() && profiles().some((profile) => profile.id === id)
+			? id
+			: undefined;
+	});
 	let discovery: AbortController | undefined;
 	onCleanup(() => discovery?.abort());
-	createEffect(
-		() =>
-			connected() && profiles().some(({ id }) => id === state.profile())
-				? state.profile()
-				: undefined,
-		(id) => {
-			discovery?.abort();
-			if (id) {
-				discovery = new AbortController();
-				void state.loadCapabilities(id, discovery.signal);
-			}
-		},
-	);
+	createEffect(discoveryProfile, (id) => {
+		discovery?.abort();
+		if (id) {
+			discovery = new AbortController();
+			void state.loadCapabilities(id, discovery.signal);
+		}
+	});
 	createEffect(
 		() =>
 			state.connection() === "connected" &&

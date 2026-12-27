@@ -26,7 +26,10 @@ export function mockAppApi(
 		profiles?: Profile[];
 		capabilities?: Record<string, ProfileCapabilities>;
 		editorAllowed?: boolean;
-		respond?: (path: string, init?: RequestInit) => Response | undefined;
+		respond?: (
+			path: string,
+			init?: RequestInit,
+		) => Response | Promise<Response> | undefined;
 	} = {},
 ) {
 	const fetch = vi.fn(async (path: string, init?: RequestInit) => {
