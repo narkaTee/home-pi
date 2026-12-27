@@ -12,4 +12,4 @@ Run `npm ci` from the repository root to install the JavaScript dependencies. Se
 
 ## Lint and format
 
-Run `npm run lint` to fix lint and formatting for TypeScript and Python. Use `npm run check:biome` or `npm run lint:python` to run them separately.
+Run `npm run lint` to lint and format the workspace and type check Python. Use `npm run check:biome` for Biome only or `npm run lint:python` for Ruff and Pyright. Run `uv run --locked pyright` to type check the Home Pi integration and Python tests without changing files.

@@ -16,7 +16,7 @@
 		"build": "npm run build -w @home-pi/pi-web && npm run build -w @home-pi/pi-runtime && npm run build -w @home-pi/pi-server && npm run build -w @home-pi/app && npm run build -w @home-pi/standalone-server",
 		"test": "concurrently --names pi-web,pi-runtime,pi-server,app,standalone-server,protocol,roam-profiles,dev \"npm test -w @home-pi/pi-web\" \"npm test -w @home-pi/pi-runtime\" \"npm test -w @home-pi/pi-server\" \"npm test -w @home-pi/app\" \"npm test -w @home-pi/standalone-server\" \"npm test -w @home-pi/protocol\" \"npm test -w home-pi-profiles\" \"npm run test:dev\"",
 		"lint": "npm run check:biome && npm run lint:python",
-		"lint:python": "uv run --locked ruff check --fix && uv run --locked ruff format",
+		"lint:python": "uv run --locked ruff check --fix && uv run --locked ruff format && uv run --locked pyright",
 		"check:biome": "biome check --write --error-on-warnings .",
 		"check:types": "npm run build",
 		"check": "npm run check:biome && npm run check:types && npm run check -w @home-pi/protocol && npm run check -w home-pi-profiles",

@@ -10,7 +10,9 @@ dev = [
     "gazetteer-matcher==1.1.0",
     "hassil==3.13.1",
     "home-assistant-intents==2026.12.1",
+    "jmespath==1.1.0",
     "jsonschema==4.26.0",
+    "pyright==1.1.414",
     "ruff==0.17.8",
 ]
 
@@ -25,6 +27,11 @@ asyncio_default_fixture_loop_scope = "function"
 addopts = "-p no:respx"
 pythonpath = ["."]
 testpaths = ["tests"]
+
+[tool.pyright]
+include = ["custom_components/home_pi", "tests"]
+pythonVersion = "3.14"
+typeCheckingMode = "standard"
 
 [tool.ruff]
 target-version = "py314"
