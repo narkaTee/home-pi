@@ -65,6 +65,14 @@ closeOnSignals(app);
 await app.listen({ host: "127.0.0.1", port: 8099 });
 ```
 
+### Logging
+
+By default, `createServer` creates an `info` logger that writes to the console. Pass `logger: createLogger("debug")` to change the level, or pass a custom `Logger` function that receives `(level, message)`. Import `createLogger` and the `Logger` type from `@home-pi/pi-server`.
+
+Keep a reference to the logger returned by `createLogger()` to change its level at runtime. For example, `logger.updateLevel("debug")` enables debug output for subsequent messages without restarting or recreating the server. This does not persist the level.
+
+The built-in logger writes plain text with a UTC timestamp and level, for example `2026-12-27T18:46:23.000Z [info] Ready.` The server does not log routine HTTP traffic. It logs safe summaries of unexpected HTTP failures and shutdown errors. The `debug` level also reports integration connection checks.
+
 ## API
 
 ### Tool Bridge settings

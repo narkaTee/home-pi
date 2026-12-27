@@ -6,6 +6,7 @@ import {
 	registerEnvironmentRoutes,
 	type ServerEnvironment,
 } from "./environment.js";
+import { createLogger, type Logger, registerHttpLogging } from "./logging.js";
 import { registerFileRoutes } from "./routes-files.js";
 import {
 	type PackageRoutesService,
@@ -34,6 +35,14 @@ export {
 	type ToolBridgeSettings,
 } from "./config-store/index.js";
 export { ServerEnvironment } from "./environment.js";
+export {
+	type ConfigurableLogger,
+	createLogger,
+	DEFAULT_LOG_LEVEL,
+	isLogLevel,
+	type Logger,
+	type LogLevel,
+} from "./logging.js";
 export { TOOL_BRIDGE_PATH } from "./routes-tool-bridge-settings.js";
 export { createPiServices } from "./services.js";
 export { closeOnSignals } from "./shutdown.js";
@@ -58,10 +67,12 @@ export async function createServer({
 	sessions,
 	environment,
 	toolBridge,
+	logger = createLogger(),
 }: {
 	store: ConfigStore;
 	access: AccessPolicy;
 	environment?: ServerEnvironment;
+	logger?: Logger;
 	toolBridge?: false | "external";
 	profiles?: ProfileRoutesService;
 	packages?: PackageRoutesService;
@@ -87,6 +98,7 @@ export async function createServer({
 	};
 
 	const app = Fastify({ bodyLimit: 1024 * 1024, logger: false });
+	registerHttpLogging(app, logger, CONNECTION_PATH);
 
 	app.addHook("onRequest", async (req, reply) => {
 		reply

@@ -36,6 +36,15 @@ In the Home Pi web interface, open **Settings → Profiles**, select a profile, 
 
 In the Home Pi web interface, open **Settings → Server → Environment** to set variables for extensions. They are shared by all profiles.
 
+## App log level
+
+On the Home Pi app page, open **Configuration** and choose a **Log level**. The default is **info**. Save and restart the app to apply your change, then view the output in the **Log** tab.
+
+- **error:** Startup failures and unexpected server errors.
+- **warning:** Errors and recoverable problems, such as invalid options.
+- **info:** Warnings, the app version at startup, and data migrations when they happen.
+- **debug:** Adds diagnostics for connection checks.
+
 ## Troubleshooting
 
 - If the web interface does not open, check that the app is running and that you are signed in as an administrator. Look in the app's **Log** tab for startup errors.

@@ -128,6 +128,7 @@ async function fakeVm(root: string) {
 		await put(file, "");
 	await put("packages/pi-web/index.js", "first");
 	await put("apps/home-pi/config.yaml", "0.1.0\n");
+	await put("apps/home-pi/translations/en.yaml", "configuration: {}\n");
 	await put("ha-integration/custom_components/home_pi/manifest.json", "{}");
 	await put("ha-integration/custom_components/home_pi/__init__.py", "first");
 	await put("vm/api-token", "fake-token");

@@ -9,3 +9,7 @@ ingress: true
 panel_title: Home Pi
 panel_icon: mdi:console
 stage: experimental
+options:
+  log_level: info
+schema:
+  log_level: list(debug|info|warning|error)

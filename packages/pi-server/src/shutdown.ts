@@ -1,7 +1,9 @@
 import type { FastifyInstance } from "fastify";
+import { getServerLogger } from "./logging.js";
 
 /** Install process signal handlers only in the executable apps. Call before listen. */
 export function closeOnSignals(app: FastifyInstance) {
+	const logger = getServerLogger(app);
 	let closing = false;
 	const remove = () => {
 		process.off("SIGINT", stop);
@@ -13,7 +15,7 @@ export function closeOnSignals(app: FastifyInstance) {
 		void app
 			.close()
 			.catch(() => {
-				console.error("Home Pi shutdown failed.");
+				logger("error", "Home Pi shutdown failed.");
 				process.exitCode = 1;
 			})
 			.finally(remove);

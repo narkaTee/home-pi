@@ -23,6 +23,7 @@ test("HAOS staging includes the Supervisor build inputs but not local runtime da
 		".dockerignore",
 		"apps/home-pi/Dockerfile",
 		"apps/home-pi/config.yaml",
+		"apps/home-pi/translations/en.yaml",
 		"apps/home-pi/src/index.ts",
 		"apps/home-pi/dist/index.js",
 		"apps/home-pi-roam/config.yaml",
@@ -48,6 +49,7 @@ test("HAOS staging includes the Supervisor build inputs but not local runtime da
 		"package-lock.json",
 		"package.json",
 		"packages",
+		"translations",
 	]);
 	assert.equal(
 		await readFile(join(context, "Dockerfile"), "utf8"),
@@ -56,6 +58,14 @@ test("HAOS staging includes the Supervisor build inputs but not local runtime da
 	assert.equal(
 		await readFile(join(context, "config.yaml"), "utf8"),
 		"apps/home-pi/config.yaml",
+	);
+	assert.equal(
+		await readFile(join(context, "apps/home-pi/build-manifest.yaml"), "utf8"),
+		"apps/home-pi/config.yaml",
+	);
+	assert.equal(
+		await readFile(join(context, "translations/en.yaml"), "utf8"),
+		"apps/home-pi/translations/en.yaml",
 	);
 	for (const path of [
 		"apps/home-pi/src/index.ts",

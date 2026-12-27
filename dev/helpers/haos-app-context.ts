@@ -7,8 +7,9 @@ import { fileURLToPath } from "node:url";
 export function stageHaosApp(root: string, context: string) {
 	for (const name of ["package.json", "package-lock.json", ".dockerignore"])
 		cpSync(join(root, name), join(context, name));
-	for (const name of ["Dockerfile", "config.yaml"])
-		cpSync(join(root, "apps", "home-pi", name), join(context, name));
+	const appDir = join(root, "apps", "home-pi");
+	for (const name of ["Dockerfile", "config.yaml", "translations"])
+		cpSync(join(appDir, name), join(context, name), { recursive: true });
 
 	for (const directory of ["apps", "packages"]) {
 		const source = join(root, directory);
@@ -26,6 +27,12 @@ export function stageHaosApp(root: string, context: string) {
 			},
 		});
 	}
+	// The bundle still needs the manifest version, but Supervisor must not
+	// discover another app at apps/home-pi/config.yaml.
+	cpSync(
+		join(appDir, "config.yaml"),
+		join(context, "apps", "home-pi", "build-manifest.yaml"),
+	);
 }
 
 /** Stage Roam and its plugin without the root npm workspace. */

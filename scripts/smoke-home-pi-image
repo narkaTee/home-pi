@@ -77,6 +77,11 @@ stop() {
 # In HA mode a request from outside Supervisor must be denied.
 start --env SUPERVISOR_TOKEN=unused-smoke-token
 wait_for_http 403
+logs=$("$engine" logs "$container" 2>&1)
+if [[ $logs != *"[info] Home Pi "*" started on port 8099."* ]]; then
+  echo "Home Pi did not log its version and readiness at the default level" >&2
+  exit 1
+fi
 "$engine" exec --user node "$container" node -e '
   const assert = require("node:assert/strict");
   const { readFileSync, writeFileSync } = require("node:fs");
@@ -109,6 +114,7 @@ stop
   chmodSync(data, 0o700);
   for (const entry of readdirSync(data)) lchownSync(data + "/" + entry, 0, 0);
   writeFileSync("/data/untouched", "", { mode: 0o600 });
+  writeFileSync("/data/options.json", "{\"log_level\":\"smoke-dummy-secret", { mode: 0o600 });
   symlinkSync("/data/untouched", data + "/outside-link");
 '
 start
@@ -120,7 +126,23 @@ wait_for_http 403
   assert.equal(statSync(data).uid, process.getuid());
   assert.equal(JSON.parse(readFileSync(data + "/profiles/conversation/profile.json")).name, "Smoke test profile");
   assert.throws(() => readFileSync(data + "/outside-link"), { code: "EACCES" });
+  const { readdirSync, readlinkSync } = require("node:fs");
+  assert.throws(() => readFileSync("/data/options.json"), { code: "EACCES" });
+  for (const fd of readdirSync("/proc/1/fd")) {
+    try {
+      assert.notEqual(readlinkSync("/proc/1/fd/" + fd), "/data/options.json");
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
 '
+logs=$("$engine" logs "$container" 2>&1)
+if [[ $logs != *"[warning] Could not read the app log level. Using info."* ||
+      $logs != *"[info] Migrated ownership of existing Home Pi data."* ||
+      $logs == *smoke-dummy-secret* ]]; then
+  echo "Home Pi did not safely log the invalid options and the data migration" >&2
+  exit 1
+fi
 after=$(bridge_fingerprint)
 if [[ $before != "$after" ]]; then
   echo "Home Pi did not preserve the saved bridge token" >&2
@@ -149,5 +171,17 @@ fi
   assert.equal(asset.status, 200);
   assert.match(asset.headers.get("content-type"), /javascript/);
 '
+stop
+
+# Supervisor writes the selected option before restarting the app.
+"$engine" run --rm --network none --volume "$volume:/data" --entrypoint node "$image" -e '
+  require("node:fs").writeFileSync("/data/options.json", JSON.stringify({ log_level: "error" }));
+'
+start
+wait_for_http 403
+if [[ -n $("$engine" logs "$container" 2>&1) ]]; then
+  echo "Home Pi logged normal startup at the error level" >&2
+  exit 1
+fi
 stop
 echo "Home Pi image smoke test passed"
