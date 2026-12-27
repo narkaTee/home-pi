@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  workspace:
+    name: Workspace checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: "26"
+          cache: npm
+      - run: npm ci
+      - name: Reject stale protocol code and fixtures
+        run: npm run check -w @home-pi/protocol
+      - run: npm exec -- biome check --error-on-warnings .
+      - run: npm run build
+      - run: npm run check -w home-pi-profiles
+      - run: npm test
+
+  home-pi-image:
+    name: Home Pi build and smoke (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      IMAGE: localhost/home-pi:ci-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the Home Pi image from the workspace
+        env:
+          PLATFORM: linux/${{ matrix.arch }}
+        run: docker build --pull --platform "$PLATFORM" -f apps/home-pi/Dockerfile -t "$IMAGE" .
+      - name: Smoke test the image
+        env:
+          CONTAINER_ENGINE: docker
+        run: ./scripts/smoke-home-pi-image "$IMAGE"

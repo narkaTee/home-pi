@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+image=${1:?Usage: bash scripts/smoke-home-pi-image IMAGE}
+engine=${CONTAINER_ENGINE:-podman}
+container=
+volume=$("$engine" volume create)
+
+cleanup() {
+  local status=$?
+  if [[ -n $container ]]; then
+    if (( status != 0 )); then
+      "$engine" logs "$container" >&2 || true
+    fi
+    "$engine" rm -f "$container" >/dev/null || true
+  fi
+  "$engine" volume rm "$volume" >/dev/null || true
+}
+trap cleanup EXIT
+
+start() {
+  container=$("$engine" run --detach --network none --volume "$volume:/data" "$@" "$image")
+}
+
+wait_for_http() {
+  local expected=$1
+  for ((attempt = 0; attempt < 30; attempt++)); do
+    if "$engine" exec "$container" node -e '
+      fetch("http://127.0.0.1:8099/", { signal: AbortSignal.timeout(1000) })
+        .then(response => { process.exitCode = Number(response.status !== +process.argv[1]); })
+        .catch(() => { process.exitCode = 1; });
+    ' "$expected"; then
+      return 0
+    fi
+    [[ $("$engine" inspect --format '{{.State.Running}}' "$container") == true ]] || break
+    sleep 1
+  done
+  echo "Home Pi did not return HTTP $expected" >&2
+  return 1
+}
+
+stop() {
+  "$engine" stop --time 10 "$container" >/dev/null
+  local code
+  code=$("$engine" inspect --format '{{.State.ExitCode}}' "$container")
+  if [[ $code != 0 ]]; then
+    echo "Home Pi did not shut down cleanly (exit $code)" >&2
+    return 1
+  fi
+  "$engine" rm "$container" >/dev/null
+  container=
+}
+
+# In HA mode a request from outside Supervisor must be denied.
+start
+wait_for_http 403
+"$engine" exec "$container" node -e '
+  const assert = require("node:assert/strict");
+  const { readFileSync, writeFileSync } = require("node:fs");
+  for (const id of ["conversation", "ai-task"]) {
+    const file = `/data/agent/profiles/${id}/profile.json`;
+    const profile = JSON.parse(readFileSync(file, "utf8"));
+    assert.equal(profile.id, id);
+    if (id === "conversation") {
+      profile.name = "Smoke test profile";
+      writeFileSync(file, JSON.stringify(profile));
+    }
+  }
+'
+stop
+
+# Standalone mode lets us fetch the same baked frontend without a Supervisor.
+start --env HOME_PI_STANDALONE=1 --env HOME_PI_AGENT_DIR=/data/agent
+wait_for_http 200
+"$engine" exec "$container" node --input-type=module -e '
+  import assert from "node:assert/strict";
+  import { readFile } from "node:fs/promises";
+  const profile = JSON.parse(await readFile("/data/agent/profiles/conversation/profile.json", "utf8"));
+  assert.equal(profile.name, "Smoke test profile");
+
+  const origin = "http://127.0.0.1:8099/";
+  const page = await fetch(origin, { signal: AbortSignal.timeout(5000) });
+  assert.match(page.headers.get("content-type"), /^text\/html\b/);
+  const html = await page.text();
+  const script = html.match(/<script[^>]+src="([^"]+\.js)"/);
+  assert.ok(script, "Expected a bundled JavaScript asset in the frontend");
+  const asset = await fetch(new URL(script[1], origin), { signal: AbortSignal.timeout(5000) });
+  assert.equal(asset.status, 200);
+  assert.match(asset.headers.get("content-type"), /javascript/);
+'
+stop
+echo "Home Pi image smoke test passed"

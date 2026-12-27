@@ -3,11 +3,9 @@ version: "0.1.0"
 slug: home_pi
 description: Experimental Pi prompt service
 arch: [amd64, aarch64]
-init: true
 homeassistant_api: true
+# Supervisor defaults to admin-only Ingress on port 8099.
 ingress: true
-ingress_port: 8099
-panel_admin: true
 panel_title: home-pi
 stage: experimental
 options:

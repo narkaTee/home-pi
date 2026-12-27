@@ -3,7 +3,6 @@ version: "0.1.12"
 slug: home_pi_roam
 description: Pi Roam for the local Home Pi development VM
 arch: [amd64, aarch64]
-init: true
 stage: experimental
 webui: "http://[HOST]:[PORT:8799]/"
 ports:
