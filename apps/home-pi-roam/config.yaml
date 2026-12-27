@@ -2,6 +2,7 @@ name: home-pi-roam
 version: "0.1.12"
 slug: home_pi_roam
 description: Pi Roam for the local Home Pi development VM
+url: https://github.com/narkaTee/home-pi/tree/main/apps/home-pi-roam
 arch: [amd64, aarch64]
 stage: experimental
 webui: "http://[HOST]:[PORT:8799]/"

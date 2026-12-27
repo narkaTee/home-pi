@@ -26,6 +26,17 @@ podman build -f apps/home-pi/Dockerfile -t localhost/home-pi:ci .
 
 The smoke test checks startup, rejection of a request outside Ingress, default profiles, persistence across container starts, graceful shutdown, and the bundled UI. It does not replace testing an install or upgrade from the Apps store on HAOS.
 
+## Brand artwork
+
+The shared Home Pi SVG in `assets/` is the source for all app and integration icons and logos.
+
+**Requirements:**
+- Initialized `ha-integration` submodule
+- ImageMagick 7 or later
+- DejaVu Sans Bold font
+
+Run `./scripts/generate-brand-assets` from the repository root to regenerate the PNGs for both apps and the integration. Edit the SVG, not the generated PNGs.
+
 ## Lint and format
 
 Run `npm run lint` to lint and format the JavaScript and TypeScript workspace with Biome. Run `npm run lint:python` to check Python lint, formatting, and types in `ha-integration/` without changing files.

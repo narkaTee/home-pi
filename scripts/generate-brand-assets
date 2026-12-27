@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+source_icon="$root/assets/home-pi-taller-cutout-fixed-80.svg"
+integration="$root/ha-integration/custom_components/home_pi"
+brand="$integration/brand"
+font=DejaVu-Sans-Bold
+
+if [[ ! -f $integration/manifest.json ]]; then
+  echo 'Initialize the integration submodule: git submodule update --init ha-integration' >&2
+  exit 1
+fi
+if ! command -v magick >/dev/null; then
+  echo 'ImageMagick 7 (magick) is required.' >&2
+  exit 1
+fi
+if ! magick -list font | awk -v font="$font" '$1 == "Font:" && $2 == font { found = 1 } END { exit !found }'; then
+  echo 'Install the DejaVu Sans Bold font before generating assets.' >&2
+  exit 1
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+
+# Rasterize at high resolution, then reuse the same artwork at every size.
+magick -background none -density 768 "$source_icon" "$work/icon.miff"
+
+resize_png() {
+  local input=$1 size=$2 output=$3
+  magick "$input" -resize "$size" -strip -define png:exclude-chunks=date,time "PNG32:$output"
+}
+
+render_logo() {
+  local title=$1 output=$2
+  magick -size 1000x400 xc:none \
+    -fill '#071c23' -draw 'roundrectangle 12,36 988,364 64,64' \
+    \( "$work/icon.miff" -resize 280x280 \) \
+    -gravity west -geometry +44+0 -compose over -composite \
+    -gravity west -font "$font" -pointsize 70 -fill '#b4eff7' \
+    -annotate +372+0 "$title" "$output"
+}
+
+render_logo 'Home Pi' "$work/home-pi.miff"
+render_logo 'Home Pi Roam' "$work/home-pi-roam.miff"
+
+for app in home-pi home-pi-roam; do
+  resize_png "$work/icon.miff" 128x128 "$root/apps/$app/icon.png"
+  resize_png "$work/$app.miff" 250x100 "$root/apps/$app/logo.png"
+done
+
+mkdir -p "$brand"
+resize_png "$work/icon.miff" 256x256 "$brand/icon.png"
+resize_png "$work/icon.miff" 512x512 "$brand/icon@2x.png"
+resize_png "$work/home-pi.miff" 500x200 "$brand/logo.png"
+resize_png "$work/home-pi.miff" 1000x400 "$brand/logo@2x.png"

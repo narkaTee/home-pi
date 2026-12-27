@@ -2,6 +2,7 @@ name: home-pi
 version: "0.1.0"
 slug: home_pi
 description: Experimental Pi prompt service
+url: https://github.com/narkaTee/home-pi/tree/main/apps/home-pi
 arch: [amd64, aarch64]
 homeassistant_api: true
 # Supervisor defaults to admin-only Ingress on port 8099.
