@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createSession } from "@home-pi/pi-runtime";
+import {
+	createAssistantMessageEventStream,
+	getSystemMessageText,
+} from "@earendil-works/pi-ai";
+import {
+	createSession,
+	installTurnOptions,
+	type PiSession,
+} from "@home-pi/pi-runtime";
 import { createPiServices, createServer } from "../src/index.js";
 import { test } from "./fixtures.js";
 
@@ -36,6 +44,140 @@ test("closing the server runs native Pi session shutdown hooks", async ({
 		await app.close();
 	}
 	assert.equal(await readFile(marker, "utf8"), "quit");
+});
+
+test("exact turn prompts reach every model call and record only changes", async ({
+	store,
+}) => {
+	await store.save("models.json", {
+		providers: {
+			localtest: {
+				baseUrl: "http://localhost:12345/v1",
+				api: "openai-completions",
+				apiKey: "unused",
+				models: [{ id: "test-model" }],
+			},
+		},
+	});
+	const profile = {
+		profileDir: store.profileDir("default"),
+		sharedDir: store.sharedDir,
+		cwd: join(store.profileDir("default"), "workspace"),
+	};
+	await mkdir(profile.cwd, { recursive: true });
+	await writeFile(
+		join(profile.profileDir, "settings.json"),
+		JSON.stringify({
+			defaultProvider: "localtest",
+			defaultModel: "test-model",
+			defaultTools: [],
+		}),
+	);
+	await writeFile(join(profile.profileDir, "SYSTEM.md"), "Profile default");
+
+	const requests: string[][] = [];
+	const name = "remote_example";
+	let toolCalls = 0;
+	const tools = {
+		prompt: "Legacy instructions",
+		tools: [{ name, description: "Test tool", parameters: { type: "object" } }],
+		async call() {
+			toolCalls++;
+			return { data: { ok: true }, error: false };
+		},
+		close() {},
+	};
+	function stubModel(session: PiSession) {
+		session.agent.streamFunction = (model, context) => {
+			const first = requests.length === 0;
+			requests.push(
+				context.messages.flatMap((message) =>
+					message.role === "system" ? [getSystemMessageText(message)] : [],
+				),
+			);
+			const stream = createAssistantMessageEventStream();
+			stream.push({
+				type: "done",
+				reason: first ? "toolUse" : "stop",
+				message: {
+					role: "assistant",
+					content: first
+						? [{ type: "toolCall", id: "call_1", name, arguments: {} }]
+						: [{ type: "text", text: "OK" }],
+					api: model.api,
+					provider: model.provider,
+					model: model.id,
+					timestamp: Date.now(),
+					stopReason: first ? "toolUse" : "stop",
+					usage: {
+						input: 0,
+						output: 0,
+						cacheRead: 0,
+						cacheWrite: 0,
+						totalTokens: 0,
+						cost: {
+							input: 0,
+							output: 0,
+							cacheRead: 0,
+							cacheWrite: 0,
+							total: 0,
+						},
+					},
+				},
+			});
+			return stream;
+		};
+	}
+	async function prompt(session: PiSession, systemPrompt: string) {
+		const clear = installTurnOptions(session, { systemPrompt, tools });
+		try {
+			await session.prompt("Hi");
+		} finally {
+			clear();
+		}
+	}
+
+	const session = await createSession(profile);
+	try {
+		stubModel(session);
+		await prompt(session, " Exact prompt A \n");
+	} finally {
+		session.dispose();
+	}
+	const resumed = await createSession(profile, {
+		sessionId: session.sessionId,
+	});
+	try {
+		stubModel(resumed);
+		await prompt(resumed, " Exact prompt A \n");
+		await prompt(resumed, "Exact prompt B");
+		await resumed.prompt("No override");
+		assert.equal(toolCalls, 1);
+		assert.deepEqual(requests.slice(0, 4), [
+			[" Exact prompt A \n"],
+			[" Exact prompt A \n"],
+			[" Exact prompt A \n"],
+			["Exact prompt B"],
+		]);
+		assert.match(requests[4].join("\n"), /Profile default/);
+		assert.doesNotMatch(
+			requests[4].join("\n"),
+			/Exact prompt|Legacy instructions/,
+		);
+		assert.deepEqual(
+			resumed.sessionManager
+				.getBranch()
+				.flatMap((entry) =>
+					entry.type === "custom" &&
+					entry.customType === "home-pi:system-prompt-override"
+						? [entry.data]
+						: [],
+				),
+			[" Exact prompt A \n", "Exact prompt B", null],
+		);
+	} finally {
+		resumed.dispose();
+	}
 });
 
 test("runtime reads profile Pi files, shared models and workspace context", async ({

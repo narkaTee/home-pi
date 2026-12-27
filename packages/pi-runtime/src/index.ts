@@ -43,19 +43,24 @@ export async function findSessionPath(profile: Profile, sessionId: string) {
 	);
 }
 
-export type { TurnTool, TurnToolResult, TurnTools } from "./turn-tools.js";
+export type {
+	TurnOptions,
+	TurnTool,
+	TurnToolResult,
+	TurnTools,
+} from "./turn-tools.js";
 
-import { createTurnToolExtension, type TurnTools } from "./turn-tools.js";
+import { createTurnExtension, type TurnOptions } from "./turn-tools.js";
 
-const turnToolExtensions = new WeakMap<
+const turnExtensions = new WeakMap<
 	PiSession,
-	ReturnType<typeof createTurnToolExtension>
+	ReturnType<typeof createTurnExtension>
 >();
 
-export function installTurnTools(session: PiSession, tools: TurnTools) {
-	const extension = turnToolExtensions.get(session);
-	if (!extension) throw new Error("Turn tools are unavailable");
-	return extension.install(tools);
+export function installTurnOptions(session: PiSession, options: TurnOptions) {
+	const extension = turnExtensions.get(session);
+	if (!extension) throw new Error("Turn options are unavailable");
+	return extension.install(options);
 }
 
 type ImageInput = Extract<
@@ -187,12 +192,12 @@ export async function createSession(
 			defaultProvider: resolved.model.provider,
 			defaultModel: resolved.model.id,
 		});
-	const turnTools = createTurnToolExtension();
+	const turn = createTurnExtension();
 	const resourceLoader = new DefaultResourceLoader({
 		cwd,
 		agentDir: profileDir,
 		settingsManager,
-		extensionFactories: [turnTools.factory],
+		extensionFactories: [turn.factory],
 	});
 	await resourceLoader.reload();
 	const errors = settingsManager.drainErrors();
@@ -224,7 +229,7 @@ export async function createSession(
 	});
 	try {
 		await session.bindExtensions({});
-		turnToolExtensions.set(session, turnTools);
+		turnExtensions.set(session, turn);
 		return session;
 	} catch (error) {
 		await disposeSession(session).catch(() => {});

@@ -6,7 +6,7 @@ import {
 	disposeSession,
 	findSessionPath,
 	generateProfileImage,
-	installTurnTools,
+	installTurnOptions,
 	listSessions,
 	type PiSession,
 	readImageSession,
@@ -481,7 +481,11 @@ export class SessionService {
 		profileId: string,
 		sessionId: string,
 		text: string,
-		{ tools, images }: { tools?: TurnTools; images?: TurnImage[] } = {},
+		{
+			tools,
+			images,
+			systemPrompt,
+		}: { tools?: TurnTools; images?: TurnImage[]; systemPrompt?: string } = {},
 	) {
 		if (!text.trim()) throw new Error("INVALID_INPUT");
 		const { imageGenerationProfileId } = await this.store.getProfile(profileId);
@@ -519,7 +523,11 @@ export class SessionService {
 			} = { status: "completed" };
 			let uninstall: (() => void) | undefined;
 			try {
-				if (turnTools) uninstall = installTurnTools(entry.session, turnTools);
+				if (turnTools || systemPrompt !== undefined)
+					uninstall = installTurnOptions(entry.session, {
+						tools: turnTools,
+						systemPrompt,
+					});
 				this.emit({
 					type: "session_updated",
 					profileId,
@@ -542,7 +550,7 @@ export class SessionService {
 				try {
 					uninstall?.();
 				} catch {
-					outcome = { status: "failed", error: "Could not clear turn tools" };
+					outcome = { status: "failed", error: "Could not clear turn options" };
 				}
 				entry.busy = false;
 				this.scheduleEviction(key, entry);

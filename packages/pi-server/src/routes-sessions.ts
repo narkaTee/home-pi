@@ -198,7 +198,7 @@ export async function registerSessionRoutes(
 					)
 						throw new Error("INVALID_INPUT");
 					id = command.id;
-					const { op, profileId, sessionId, text } = command;
+					const { op, profileId, sessionId, text, systemPrompt } = command;
 					if (
 						typeof op !== "string" ||
 						!Object.hasOwn(operations, op) ||
@@ -207,6 +207,8 @@ export async function registerSessionRoutes(
 					)
 						throw new Error("INVALID_INPUT");
 					const action = op as keyof typeof operations;
+					if (systemPrompt !== undefined && action !== "turn")
+						throw new Error("INVALID_INPUT");
 					const scoped =
 						action !== "watch" &&
 						action !== "unwatch" &&
@@ -306,13 +308,25 @@ export async function registerSessionRoutes(
 						case "turn": {
 							if (typeof text !== "string" || !text.trim())
 								throw new Error("INVALID_INPUT");
+							if (
+								(systemPrompt !== undefined || command.assist !== undefined) &&
+								!canBridgeTools
+							)
+								throw new Error("FORBIDDEN");
+							if (
+								systemPrompt !== undefined &&
+								(typeof systemPrompt !== "string" ||
+									!systemPrompt.trim() ||
+									!attached.has(key))
+							)
+								throw new Error("INVALID_INPUT");
 							if (command.assist === undefined) {
 								await service.startTurn(profileId, session, text, {
 									images: parseTurnImages(command.images),
+									systemPrompt,
 								});
 								break;
 							}
-							if (!canBridgeTools) throw new Error("FORBIDDEN");
 							if (command.images !== undefined || bridge || !attached.has(key))
 								throw new Error("INVALID_INPUT");
 							bridge = createTurnBridge(
@@ -323,6 +337,7 @@ export async function registerSessionRoutes(
 							try {
 								await service.startTurn(profileId, session, text, {
 									tools: bridge,
+									systemPrompt,
 								});
 							} catch (error) {
 								bridge.close();

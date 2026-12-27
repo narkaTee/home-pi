@@ -460,8 +460,30 @@ test("Assist tools run through the originating socket and expire before the next
 		ok: false,
 		error: "FORBIDDEN",
 	});
+	other.send("deny-prompt", "turn", {
+		...target,
+		text: "first",
+		systemPrompt: "Override",
+	});
+	assert.deepEqual(await other.next(), {
+		kind: "response",
+		id: "deny-prompt",
+		ok: false,
+		error: "FORBIDDEN",
+	});
 	owner.send("attach", "attach", target);
 	await owner.next();
+	owner.send("invalid-prompt", "turn", {
+		...target,
+		text: "first",
+		systemPrompt: " ",
+	});
+	assert.deepEqual(await owner.next(), {
+		kind: "response",
+		id: "invalid-prompt",
+		ok: false,
+		error: "INVALID_INPUT",
+	});
 	const longName = "x".repeat(65);
 	owner.send("invalid-offer", "turn", {
 		...target,
@@ -479,7 +501,12 @@ test("Assist tools run through the originating socket and expire before the next
 		detail: `Remote tool "${longName}" has a name of 65 characters. The bridge limit is 64.`,
 	});
 	assert.equal(sessions.sessionSnapshot("default", sessionId).busy, false);
-	owner.send("first", "turn", { ...target, text: "first", assist });
+	owner.send("first", "turn", {
+		...target,
+		text: "first",
+		assist,
+		systemPrompt: "Override",
+	});
 	await owner.next(); // session_updated, busy
 	const call = await owner.next();
 	assert.deepEqual(call, {
