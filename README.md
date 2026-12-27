@@ -22,26 +22,10 @@ In the Home Pi app and standalone server, each profile is a native Pi agent dire
 
 Manage profiles and packages from the web interface. Only install extensions you trust: they run with the server’s permissions.
 
-## Packages overview
+## Development
 
-| Package | Responsibility |
-| --- | --- |
-| [`packages/pi-runtime`](packages/pi-runtime/) | Creates native Pi sessions based on profile definitions and integrates with the Pi SDK. |
-| [`packages/pi-server`](packages/pi-server/) | Provides the HTTP and WebSocket API for profiles, packages, and sessions. It uses `pi-runtime` and leaves frontend hosting to the apps. |
-| [`packages/pi-web`](packages/pi-web/) | Builds the browser interface as static assets and connects to pi-server. |
-| [`apps/home-pi`](apps/home-pi/) | Composes the server and frontend for the Home Assistant add-on. |
-| [`apps/pi-server`](apps/pi-server/) | Runs the shared server and frontend as a standalone app. |
-| [Home Pi integration](https://github.com/narkaTee/home-pi-integration) | Connects Home Assistant to the home-pi app or standalone pi-server container. Provides a conversation client and AI tasks for text, structured data, and image generation. |
+See the [development guide](DEVELOPMENT.md) for local setup, tests, and CI. For testing the Home Assistant apps, see the [HAOS development VM guide](dev/README.md#haos-development-vm).
 
-### Core design goals
+## License
 
-General purpose components do not depend on Home Assistant. They should be composable.
-
-- **pi-runtime:** Creates Pi sessions using profile configuration. Exposes native Pi SDK sessions by design.
-- **pi-server**
-- **pi-web**
-
-Home Assistant components:
-
-- **home-pi app:** Composes pi-server and pi-web and owns Home Assistant-specific customizations.
-- **[home-pi integration](https://github.com/narkaTee/home-pi-integration):** Connects Home Assistant to the home-pi app or standalone pi-server container and bridges Home Assistant Assist tools to pi-server.
+Home Pi is licensed under the [MIT License](LICENSE).

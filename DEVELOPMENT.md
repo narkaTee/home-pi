@@ -2,6 +2,30 @@
 
 Run `git submodule update --init --recursive` to initialize the Home Assistant integration, then run `npm ci` from the repository root to install the JavaScript dependencies. See the [dev helper guide](dev/README.md) to configure and run the local backend and web UI, the standalone container, or the HAOS VM.
 
+## Packages overview
+
+| Package | Responsibility |
+| --- | --- |
+| [`packages/pi-runtime`](packages/pi-runtime/) | Creates native Pi sessions based on profile definitions and integrates with the Pi SDK. |
+| [`packages/pi-server`](packages/pi-server/) | Provides the HTTP and WebSocket API for profiles, packages, and sessions. It uses `pi-runtime` and leaves frontend hosting to the apps. |
+| [`packages/pi-web`](packages/pi-web/) | Builds the browser interface as static assets and connects to pi-server. |
+| [`apps/home-pi`](apps/home-pi/) | Composes the server and frontend for the Home Assistant app. |
+| [`apps/pi-server`](apps/pi-server/) | Runs the shared server and frontend as a standalone app. |
+| [`apps/home-pi-roam`](apps/home-pi-roam/) | Runs Pi Roam with the bundled Home Pi Profiles plugin in the HAOS development VM. |
+| [`packages/pi-roam-home-pi-profiles`](packages/pi-roam-home-pi-profiles/) | Adds profiles to Pi Roam that can serve as Home Assistant Assist conversation agents. |
+| [Home Pi integration](https://github.com/narkaTee/home-pi-integration) | Connects Home Assistant to Home Pi for Assist and AI Tasks, or to Pi Roam for Assist conversations only. |
+
+### Core design goals
+
+The general purpose components (`pi-runtime`, `pi-server`, and `pi-web`) do not depend on Home Assistant. They can be used together or independently. `pi-runtime` exposes native Pi SDK sessions by design.
+
+Home Assistant components:
+
+- **home-pi app:** Composes pi-server and pi-web and owns Home Assistant-specific customizations.
+- **[Home Pi Roam app](apps/home-pi-roam/):** Packages Pi Roam and the Home Pi Profiles plugin as an experimental Home Assistant app.
+- **[Home Pi Profiles plugin](packages/pi-roam-home-pi-profiles/):** Lets Assist use a profile from the bundled or standalone Pi Roam instance. Roam does not support AI Tasks.
+- **[home-pi integration](https://github.com/narkaTee/home-pi-integration):** Connects Home Assistant to the Home Pi app, standalone Pi Server, or a paired Pi Roam profile.
+
 ## Tests
 
 - `npm test` runs all workspace and dev helper JavaScript suites in parallel. No build is required.
