@@ -29,6 +29,8 @@ export {
 export { createPiServices } from "./services.js";
 export { closeOnSignals } from "./shutdown.js";
 
+export const CONNECTION_PATH = "/api/connection";
+
 export async function createServer({
 	store,
 	access,
@@ -53,6 +55,15 @@ export async function createServer({
 	});
 
 	if (sessions) {
+		app.get(CONNECTION_PATH, { exposeHeadRoute: false }, (req, reply) => {
+			reply.header("X-Home-Pi-Session-Protocol", "1");
+			if (req.headers.authorization !== undefined) {
+				if (access.authorizeTurnTools?.(req) !== true)
+					return reply.code(403).send();
+				reply.header("X-Home-Pi-Assist-Bridge", "verified");
+			}
+			return reply.code(204).send();
+		});
 		await registerSessionRoutes(app, sessions, access);
 		app.addHook("onClose", async () => {
 			await sessions.close();

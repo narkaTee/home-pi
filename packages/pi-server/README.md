@@ -111,6 +111,8 @@ An explicitly configured model that is unavailable or matches both the chat and 
 
 ### Sessions over WebSocket
 
+Home Assistant checks `GET /api/connection` before configuring a server. A compatible endpoint returns `204` and `X-Home-Pi-Session-Protocol: 1`. When sent an Authorization header, it checks Assist bridge access using the same policy as the session socket. An accepted token adds `X-Home-Pi-Assist-Bridge: verified`. A rejected token returns `403` without the verification header. The probe does not create a session or call the model.
+
 Connect to `ws://127.0.0.1:8099/api/sessions/ws`. Send JSON commands with a request `id`. The server responds with `{ kind: "response", id, ok, result }` or `{ kind: "response", id, ok: false, error }`. Session events arrive separately with `kind: "event"`.
 
 Send `watch` to list sessions for a profile and receive changes to the list. Send `create` to start a new session and get its ID:

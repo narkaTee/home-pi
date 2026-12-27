@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { CONNECTION_PATH, type Operation } from "@home-pi/pi-server";
 import type { FastifyRequest } from "fastify";
 
 export type AdminVerifier = (id: string) => Promise<boolean>;
@@ -10,29 +11,32 @@ export function createAccess(
 	bridgeToken?: string,
 ) {
 	// HA Core uses host networking and reaches the app through the hassio bridge gateway.
-	const internalSessionRequest = (req: FastifyRequest) =>
+	const fromCore = (req: FastifyRequest) =>
 		!standalone &&
-		req.url.split("?")[0] === "/api/sessions/ws" &&
 		["172.30.32.1", "::ffff:172.30.32.1", "fd0c:ac1e:2100::1"].includes(
 			req.raw.socket.remoteAddress ?? "",
 		) &&
 		req.headers.origin === undefined &&
 		req.headers["x-remote-user-id"] === undefined;
+	const internalSessionRequest = (req: FastifyRequest) =>
+		req.url.split("?")[0] === "/api/sessions/ws" && fromCore(req);
+	const internalConnectionRequest = (req: FastifyRequest) =>
+		req.method === "GET" &&
+		req.url.split("?")[0] === CONNECTION_PATH &&
+		fromCore(req);
 	const access = {
 		allowRequest(req: FastifyRequest) {
 			const address = req.raw.socket.remoteAddress;
 			return (
 				standalone ||
 				internalSessionRequest(req) ||
+				internalConnectionRequest(req) ||
 				// only allow requests from the Homeassistant supervisor
 				address === "172.30.32.2" ||
 				address === "::ffff:172.30.32.2"
 			);
 		},
-		async authorize(
-			req: FastifyRequest,
-			operation: import("@home-pi/pi-server").Operation,
-		) {
+		async authorize(req: FastifyRequest, operation: Operation) {
 			if (standalone) {
 				const host = req.headers.host;
 				return (
@@ -64,7 +68,7 @@ export function createAccess(
 		authorizeTurnTools(req: FastifyRequest) {
 			const supplied = req.headers.authorization;
 			if (
-				!internalSessionRequest(req) ||
+				(!internalSessionRequest(req) && !internalConnectionRequest(req)) ||
 				!bridgeToken ||
 				typeof supplied !== "string"
 			)

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+	CONNECTION_PATH,
 	createPiServices,
 	createServer,
 	DirectoryConfigStore,
@@ -29,7 +30,12 @@ const test = base
 		const app = await createServer({
 			store,
 			...createPiServices(store),
-			access: createAccess(standalone, async (id) => id === "admin"),
+			access: createAccess(
+				standalone,
+				async (id) => id === "admin",
+				[],
+				"bridge-token",
+			),
 		});
 		onCleanup(() => app.close());
 		await registerFrontend(app, publicDir);
@@ -37,6 +43,60 @@ const test = base
 	});
 
 describe("Home Assistant mode", () => {
+	test.for([
+		{ status: 204 },
+		{ status: 204, authorization: "Bearer bridge-token" },
+		{ status: 403, authorization: "Bearer wrong-token" },
+	])(
+		"Core setup check returns $status",
+		async ({ status, authorization }, { app }) => {
+			const response = await app.inject({
+				url: CONNECTION_PATH,
+				remoteAddress: "172.30.32.1",
+				headers: authorization ? { authorization } : {},
+			});
+			assert.equal(response.statusCode, status);
+			assert.equal(response.headers["x-home-pi-session-protocol"], "1");
+			assert.equal(
+				response.headers["x-home-pi-assist-bridge"],
+				authorization && status === 204 ? "verified" : undefined,
+			);
+			assert.equal(response.headers["cache-control"], "no-store");
+			assert.equal(response.body, "");
+		},
+	);
+
+	test("setup check does not let other peers or Core writes verify a token", async ({
+		app,
+	}) => {
+		const authorization = "Bearer bridge-token";
+		for (const request of [
+			{ remoteAddress: "127.0.0.1", headers: { authorization } },
+			{
+				remoteAddress: "172.30.32.1",
+				headers: { authorization, origin: "http://ha.local" },
+			},
+			{
+				remoteAddress: "172.30.32.1",
+				headers: { authorization, "x-remote-user-id": "admin" },
+			},
+			{
+				remoteAddress: "172.30.32.1",
+				headers: { authorization },
+				method: "POST" as const,
+			},
+		]) {
+			const response = await app.inject({ url: CONNECTION_PATH, ...request });
+			assert.equal(response.statusCode, 403);
+			assert.equal(response.headers["x-home-pi-session-protocol"], undefined);
+		}
+		const response = await app.inject({
+			url: CONNECTION_PATH,
+			remoteAddress: "172.30.32.2",
+			headers: { authorization, "x-remote-user-id": "admin" },
+		});
+		assert.equal(response.statusCode, 403);
+	});
 	test("HA mode rejects frontend requests that do not come from Supervisor", async ({
 		app,
 	}) => {

@@ -15,7 +15,7 @@ function coreRequest(url: string, origin?: string) {
 	} as unknown as FastifyRequest;
 }
 
-test("trusted Core clients can upgrade a socket but not send HTTP requests", async () => {
+test("trusted Core clients can upgrade the session socket but cannot read profiles", async () => {
 	const access = createAccess(false, async () => false);
 	assert.equal(
 		await access.authorizeWebSocket(coreRequest("/api/sessions/ws")),

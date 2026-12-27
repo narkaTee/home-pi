@@ -25,6 +25,20 @@ test("serves the configured frontend", async ({ app }) => {
 	expect(response.body).toBe(frontendHtml);
 });
 
+test("identifies the standalone backend without accepting a bridge token", async ({
+	app,
+}) => {
+	const probe = await app.inject("/api/connection");
+	expect(probe.statusCode).toBe(204);
+	expect(probe.headers["x-home-pi-session-protocol"]).toBe("1");
+	const withToken = await app.inject({
+		url: "/api/connection",
+		headers: { authorization: "Bearer bridge-token" },
+	});
+	expect(withToken.statusCode).toBe(403);
+	expect(withToken.headers["x-home-pi-session-protocol"]).toBe("1");
+});
+
 test("exposes the default profile on a fresh data directory", async ({
 	app,
 }) => {
