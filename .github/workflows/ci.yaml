@@ -48,17 +48,11 @@ jobs:
             runner: ubuntu-24.04
           - arch: arm64
             runner: ubuntu-24.04-arm
-    env:
-      IMAGE: localhost/home-pi:ci-${{ matrix.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build the Home Pi image from the workspace
-        env:
-          PLATFORM: linux/${{ matrix.arch }}
-        run: docker build --pull --platform "$PLATFORM" -f apps/home-pi/Dockerfile -t "$IMAGE" .
-      - name: Smoke test the image
-        env:
-          CONTAINER_ENGINE: docker
-        run: ./scripts/smoke-home-pi-image "$IMAGE"
+      - uses: ./.github/actions/home-pi-build-and-smoke
+        with:
+          image: localhost/home-pi:ci-${{ matrix.arch }}
+          platform: linux/${{ matrix.arch }}

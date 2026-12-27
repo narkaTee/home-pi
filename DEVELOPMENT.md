@@ -56,7 +56,7 @@ Run `npm run check -w home-pi-profiles` and `npm test -w home-pi-profiles` to ch
 
 ## Home Assistant app CI
 
-The [CI workflow](.github/workflows/ci.yaml) runs the same checks on pull requests, pushes to `main`, and the merge queue. It builds and smoke tests the Home Pi image with Docker in parallel on native `amd64` and `arm64` runners. It does not publish images. The [app lint workflow](.github/workflows/app-lint.yaml) follows the Home Assistant example by discovering apps and running the upstream linter once per app.
+The [CI workflow](.github/workflows/ci.yaml) runs the same checks on pull requests, pushes to `main`, and the merge queue. It builds and smoke tests the Home Pi image on native `amd64` and `arm64` runners using the [same local action](.github/actions/home-pi-build-and-smoke/action.yaml) as the candidate workflow. CI does not publish images. The [app lint workflow](.github/workflows/app-lint.yaml) follows the Home Assistant example by discovering apps and running the upstream linter once per app.
 
 CI fails if the checked-in protocol code or copied fixtures are stale, including files in the `ha-integration` submodule. Run `npm run generate -w @home-pi/protocol` to regenerate them, then commit the outputs and update the submodule pointer when it changes.
 
@@ -72,7 +72,7 @@ The smoke test checks startup, rejection of a request outside Ingress, default p
 
 ## Home Pi release candidates
 
-1. In GitHub Actions, run [Home Pi candidate](.github/workflows/home-pi-candidate.yaml) against the branch or tag containing the commit you want to test. The workflow reads the release version from `apps/home-pi/config.yaml` and builds and smoke tests native `amd64` and `arm64` images.
+1. In GitHub Actions, run [Home Pi candidate](.github/workflows/home-pi-candidate.yaml) against the branch or tag containing the commit you want to test. The workflow reads the release version from `apps/home-pi/config.yaml` and passes the Supervisor labels to the shared build and smoke action. Each runner builds and smoke tests its local image before logging in and pushing that same image.
 2. After both jobs pass, the workflow publishes the tested images as a multi-architecture candidate in `ghcr.io/narkatee/home-pi-candidate`. The run summary records the source commit, the version alias for the test store, and the exact manifest digest. Make the candidate package public before testing anonymous pulls from Supervisor.
 3. In a test app repository, point the Home Pi manifest's `image` at the candidate package and keep `version` unchanged. Install through the Home Assistant app store and verify Ingress and persistence. The version alias moves when a new candidate is published for the same version, so record which workflow run and digest you verified.
 4. Promote that exact manifest to `ghcr.io/narkatee/home-pi:<version>` without rebuilding. This is manual. Verify the release tag is publicly pullable before exposing the matching manifest on the public app store branch. The candidate workflow does not publish npm packages, Pi Roam, or the release image.

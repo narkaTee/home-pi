@@ -54,36 +54,27 @@ jobs:
             hass_arch: aarch64
             runner: ubuntu-24.04-arm
     env:
-      IMAGE: ${{ needs.prepare.outputs.image }}
-      VERSION: ${{ needs.prepare.outputs.version }}
-      PLATFORM: ${{ matrix.platform }}
-      HASS_ARCH: ${{ matrix.hass_arch }}
-      LOCAL_IMAGE: localhost/home-pi:candidate-${{ matrix.platform }}
+      IMAGE: ${{ needs.prepare.outputs.image }}:run-${{ github.run_id }}-${{ matrix.platform }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build the Home Pi image
-        run: |
-          docker build --pull --load --provenance=false --platform "linux/$PLATFORM" \
-            --label "io.hass.version=$VERSION" \
-            --label "io.hass.arch=$HASS_ARCH" \
-            --label io.hass.type=app \
-            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            -f apps/home-pi/Dockerfile -t "$LOCAL_IMAGE" .
-      - name: Smoke test the image
-        env:
-          CONTAINER_ENGINE: docker
-        run: ./scripts/smoke-home-pi-image "$LOCAL_IMAGE"
+      - uses: ./.github/actions/home-pi-build-and-smoke
+        with:
+          image: ${{ env.IMAGE }}
+          platform: linux/${{ matrix.platform }}
+          labels: |
+            io.hass.version=${{ needs.prepare.outputs.version }}
+            io.hass.arch=${{ matrix.hass_arch }}
+            io.hass.type=app
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - name: Push the tested architecture
-        env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          tag="$IMAGE:run-$GITHUB_RUN_ID-$PLATFORM"
-          docker tag "$LOCAL_IMAGE" "$tag"
-          docker push "$tag"
+        run: docker push "$IMAGE"
 
   candidate:
     name: Publish multi-architecture candidate
@@ -96,11 +87,14 @@ jobs:
       IMAGE: ${{ needs.prepare.outputs.image }}
       VERSION: ${{ needs.prepare.outputs.version }}
     steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - name: Publish and verify the candidate manifest
-        env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           digest() {
             docker buildx imagetools inspect --format '{{json .Manifest}}' "$1" |
               jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))'
