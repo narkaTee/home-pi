@@ -1,5 +1,6 @@
 name: home-pi
 version: "0.1.0"
+image: ghcr.io/narkatee/home-pi
 slug: home_pi
 description: Run Pi on Home Assistant OS with a web interface and persistent profiles.
 url: https://github.com/narkaTee/home-pi/tree/main/apps/home-pi

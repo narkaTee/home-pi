@@ -38,6 +38,9 @@ test("HAOS staging includes the Supervisor build inputs but not local runtime da
 		await mkdir(dirname(file), { recursive: true });
 		await writeFile(file, path);
 	}
+	const localManifest = 'version: "0.1.0"\nslug: home_pi\n';
+	const releaseManifest = `${localManifest}image: ghcr.io/narkatee/home-pi\n`;
+	await writeFile(join(root, "apps/home-pi/config.yaml"), releaseManifest);
 	await mkdir(context);
 	stageHaosApp(root, context);
 
@@ -57,11 +60,11 @@ test("HAOS staging includes the Supervisor build inputs but not local runtime da
 	);
 	assert.equal(
 		await readFile(join(context, "config.yaml"), "utf8"),
-		"apps/home-pi/config.yaml",
+		localManifest,
 	);
 	assert.equal(
 		await readFile(join(context, "apps/home-pi/build-manifest.yaml"), "utf8"),
-		"apps/home-pi/config.yaml",
+		releaseManifest,
 	);
 	assert.equal(
 		await readFile(join(context, "translations/en.yaml"), "utf8"),

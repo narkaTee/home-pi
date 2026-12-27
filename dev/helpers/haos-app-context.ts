@@ -8,8 +8,14 @@ export function stageHaosApp(root: string, context: string) {
 	for (const name of ["package.json", "package-lock.json", ".dockerignore"])
 		cpSync(join(root, name), join(context, name));
 	const appDir = join(root, "apps", "home-pi");
-	for (const name of ["Dockerfile", "config.yaml", "translations"])
+	for (const name of ["Dockerfile", "translations"])
 		cpSync(join(appDir, name), join(context, name), { recursive: true });
+	const manifest = readFileSync(join(appDir, "config.yaml"), "utf8");
+	// Omit the registry image so Supervisor builds from the staged source.
+	writeFileSync(
+		join(context, "config.yaml"),
+		manifest.replace(/^image:[^\r\n]*(?:\r?\n|$)/m, ""),
+	);
 
 	for (const directory of ["apps", "packages"]) {
 		const source = join(root, directory);
@@ -29,9 +35,9 @@ export function stageHaosApp(root: string, context: string) {
 	}
 	// The bundle still needs the manifest version, but Supervisor must not
 	// discover another app at apps/home-pi/config.yaml.
-	cpSync(
-		join(appDir, "config.yaml"),
+	writeFileSync(
 		join(context, "apps", "home-pi", "build-manifest.yaml"),
+		manifest,
 	);
 }
 
