@@ -26,6 +26,10 @@ Select an existing profile when adding a conversation agent or AI Task. Image ge
 
 In the Home Pi web interface, open **Settings → Profiles**, select a profile, and open **Packages**. The panel installs and removes packages in the workspace's `.pi/settings.json`. To add or remove a package declared at the profile level, edit the profile's `settings.json`. Updates check both scopes. Start a new session after changing packages.
 
+## Configure extension environment variables
+
+In the Home Pi web interface, open **Settings → Server → Environment** to set variables for extensions. They are shared by all profiles.
+
 ## Troubleshooting
 
 - If the web interface does not open, check that the app is running and that you are signed in as an administrator. Look in the app's **Log** tab for startup errors.

@@ -10,8 +10,6 @@ panel_title: Home Pi
 panel_icon: mdi:console
 stage: experimental
 options:
-  brave_search_api_key: ""
   assist_bridge_token: ""
 schema:
-  brave_search_api_key: password?
   assist_bridge_token: password?

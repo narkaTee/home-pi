@@ -14,13 +14,6 @@ let bridgeToken: string | undefined;
 if (!standalone) {
 	try {
 		const options = JSON.parse(await readFile("/data/options.json", "utf8"));
-		const key = options?.brave_search_api_key;
-		if (
-			!process.env.BRAVE_SEARCH_API_KEY &&
-			typeof key === "string" &&
-			key.trim()
-		)
-			process.env.BRAVE_SEARCH_API_KEY = key.trim();
 		const token = options?.assist_bridge_token;
 		if (typeof token === "string" && token.trim()) bridgeToken = token.trim();
 	} catch (error) {
