@@ -2,9 +2,6 @@
 /pi-data/
 node_modules/
 dist/
-__pycache__/
-.venv/
-.pytest_cache/
 .coverage
 /home-pi-app/node_modules/
 /home-pi-app/data/

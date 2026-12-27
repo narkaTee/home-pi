@@ -128,8 +128,8 @@ async function fakeVm(root: string) {
 		await put(file, "");
 	await put("packages/pi-web/index.js", "first");
 	await put("apps/home-pi/config.yaml", "0.1.0\n");
-	await put("custom_components/home_pi/manifest.json", "{}");
-	await put("custom_components/home_pi/__init__.py", "first");
+	await put("ha-integration/custom_components/home_pi/manifest.json", "{}");
+	await put("ha-integration/custom_components/home_pi/__init__.py", "first");
 	await put("vm/api-token", "fake-token");
 	await put("configs/shared/settings.json", "{}");
 	await put("bin/ssh", mockSsh, 0o755);
@@ -188,7 +188,7 @@ test("HAOS sync runs only the changed deployment phases", {
 	await put("packages/pi-web/index.js", "second");
 	await sync(["rebuild"]);
 
-	await put("custom_components/home_pi/__init__.py", "second");
+	await put("ha-integration/custom_components/home_pi/__init__.py", "second");
 	await sync(["restart-core"]);
 
 	await put("apps/home-pi/config.yaml", "0.2.0\n");
@@ -208,7 +208,7 @@ test("HAOS sync retries interrupted app and integration deployments", {
 	await put("packages/pi-web/index.js", "first");
 	await sync(["reload", "rebuild"]);
 
-	await put("custom_components/home_pi/__init__.py", "second");
+	await put("ha-integration/custom_components/home_pi/__init__.py", "second");
 	await put("vm/fail-core", "");
 	await sync(["restart-core"], 1);
 	await sync(["restart-core"]);

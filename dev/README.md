@@ -75,7 +75,7 @@ Rerunning `setup` on an already prepared VM starts the working VM if needed and 
 
 `sync` rebuilds Home Pi only when its staged build inputs change. It refreshes the Supervisor app store on first install, when `apps/home-pi/config.yaml` changes, or when the previous app deployment did not complete. An ordinary source change does not refresh the store.
 
-`sync` installs `custom_components/home_pi/` into Home Assistant's `/config/custom_components/` and restarts Core only when the integration files change or a previous integration deployment did not complete. See the [integration setup instructions](../custom_components/home_pi/README.md) to enable Assist tools.
+`sync` installs `ha-integration/custom_components/home_pi/` into Home Assistant's `/config/custom_components/` and restarts Core only when the integration files change or a previous integration deployment did not complete. See the [integration setup instructions](../ha-integration/custom_components/home_pi/README.md) to enable Assist tools.
 
 Each `sync` still copies config into the app's `/data/agent/`. For an installed app, config is copied before rebuilding so the new instance starts with the latest files.
 

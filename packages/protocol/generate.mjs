@@ -7,6 +7,7 @@ import { compile } from "json-schema-to-typescript";
 
 const root = resolve(import.meta.dirname, "../..");
 const packagePath = "packages/protocol";
+const integrationPath = "ha-integration";
 const read = (name, reviver) =>
 	readFile(
 		new URL(`./schemas/${name}.schema.json`, import.meta.url),
@@ -132,14 +133,21 @@ for (const [path, files] of [
 	await emit(`${path}.d.ts`, files.dts);
 }
 await emit(
-	"custom_components/home_pi/roam_assist_schema.py",
+	`${integrationPath}/custom_components/home_pi/roam_assist_schema.py`,
 	`"""${generatedBy}"""\n\nimport json\n\nROAM_ASSIST_SCHEMA = json.loads(\n    r"""${JSON.stringify(bundle, null, 2)}"""\n)\n`,
 );
 
 await emit(
-	"custom_components/home_pi/session_schema.py",
+	`${integrationPath}/custom_components/home_pi/session_schema.py`,
 	`"""${generatedBy}"""\n\nimport json\n\nSESSION_SCHEMA = json.loads(\n    r"""${JSON.stringify(sessionBundle, null, 2)}"""\n)\n`,
 );
+
+for (const name of ["fixtures.json", "session-fixtures.json"]) {
+	await emit(
+		`${integrationPath}/tests/components/home_pi/fixtures/${name}`,
+		await readFile(resolve(root, packagePath, "test", name), "utf8"),
+	);
+}
 
 if (stale.length) {
 	console.error(

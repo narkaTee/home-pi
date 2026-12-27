@@ -344,7 +344,7 @@ sync_app() (
 
 sync_integration() {
   local fingerprint applied
-  fingerprint=$(node "$ROOT/dev/helpers/haos-sync.ts" integration "$ROOT/custom_components/home_pi")
+  fingerprint=$(node "$ROOT/dev/helpers/haos-sync.ts" integration "$ROOT/ha-integration/custom_components/home_pi")
   applied=$(read_sync_record integration)
   if [[ $fingerprint == "$applied" ]]; then
     echo 'Home Pi integration unchanged.'
@@ -353,7 +353,7 @@ sync_integration() {
 
   clear_sync_record integration
   echo 'Syncing Home Pi custom integration...'
-  tar -C "$ROOT/custom_components/home_pi" --exclude='__pycache__' -cf - . |
+  tar -C "$ROOT/ha-integration/custom_components/home_pi" --exclude='__pycache__' -cf - . |
     vm_ssh 'set -eu
       target=/mnt/data/supervisor/homeassistant/custom_components
       mkdir -p "$target"
