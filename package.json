@@ -14,7 +14,7 @@
 		"dev:backend": "bash dev/local-backend",
 		"dev:frontend": "npm run dev -w @home-pi/pi-web",
 		"build": "npm run build -w @home-pi/pi-web && npm run build -w @home-pi/pi-runtime && npm run build -w @home-pi/pi-server && npm run build -w @home-pi/app && npm run build -w @home-pi/standalone-server",
-		"test": "concurrently --names pi-web,pi-runtime,pi-server,app,standalone-server,protocol,roam-profiles,dev \"npm test -w @home-pi/pi-web\" \"npm test -w @home-pi/pi-runtime\" \"npm test -w @home-pi/pi-server\" \"npm test -w @home-pi/app\" \"npm test -w @home-pi/standalone-server\" \"npm test -w @home-pi/protocol\" \"npm test -w home-pi-profiles\" \"npm run test:dev\"",
+		"test": "node scripts/test-workspaces.mjs",
 		"lint": "npm run check:biome",
 		"lint:python": "cd ha-integration && uv run --locked ruff check && uv run --locked ruff format --check && uv run --locked pyright",
 		"check:biome": "biome check --write --error-on-warnings .",

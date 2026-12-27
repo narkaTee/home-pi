@@ -12,6 +12,7 @@
 			"package.json",
 			"vitest.config.ts",
 			"test-support/**/*.ts",
+			"scripts/test-workspaces.mjs",
 			"apps/*/vitest.config.ts",
 			"packages/*/vitest.config.ts",
 			"dev/**/*.ts",

@@ -28,7 +28,7 @@ Home Assistant components:
 
 ## Tests
 
-- `npm test` runs all workspace and dev helper JavaScript suites in parallel. No build is required.
+- `npm test` runs all workspace and dev helper JavaScript suites through `scripts/test-workspaces.mjs`. It runs them in parallel locally and limits CI to two suites at a time. No build is required.
 - `npm test -w @home-pi/pi-server` runs just the Pi server package suite. Use the same command with any other workspace name to run its suite.
 - `npm run test:dev` runs just the dev helper suite.
 - `npm run build` builds the workspace and checks TypeScript separately.
