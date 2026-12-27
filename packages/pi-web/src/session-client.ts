@@ -1,3 +1,11 @@
+import {
+	isSessionCommand,
+	isSessionServerFrame,
+	type SessionCommand,
+	type SessionEventFrame,
+	type SessionImage,
+} from "@home-pi/protocol/session";
+
 export interface SessionTarget {
 	profileId: string;
 	sessionId: string;
@@ -22,9 +30,10 @@ export const imageMimeTypes = [
 	"image/webp",
 ];
 
-export interface TurnImage {
-	mimeType: string;
-	data: string;
+export type TurnImage = SessionImage;
+
+export function isImageMimeType(value: string): value is TurnImage["mimeType"] {
+	return imageMimeTypes.includes(value);
 }
 
 export interface Block {
@@ -47,14 +56,10 @@ export interface PiEvent {
 	result?: unknown;
 	isError?: boolean;
 }
-export interface SessionEvent {
-	kind: "event";
-	type: string;
-	profileId: string;
-	sessionId?: string;
-	busy?: boolean;
-	event?: unknown;
-}
+export type SessionEvent = SessionEventFrame;
+
+type BrowserCommand<T = Exclude<SessionCommand, { op: "tool_result" }>> =
+	T extends SessionCommand ? Omit<T, "id" | "systemPrompt" | "assist"> : never;
 
 export function sessionUrl(page: string) {
 	const url = new URL("api/sessions/ws", page);
@@ -83,23 +88,15 @@ export function connectSessions(handlers: {
 	});
 	socket.addEventListener("message", (message) => {
 		if (typeof message.data !== "string") return;
-		let frame:
-			| SessionEvent
-			| {
-					kind: "response";
-					id: string;
-					ok: boolean;
-					result?: unknown;
-					error?: string;
-			  }
-			| null;
+		let frame: unknown;
 		try {
 			frame = JSON.parse(message.data);
 		} catch {
 			return;
 		}
-		if (frame?.kind === "event") handlers.event(frame);
-		else if (frame?.kind === "response") {
+		if (!isSessionServerFrame(frame)) return;
+		if (frame.kind === "event") handlers.event(frame);
+		else if (frame.kind === "response" && frame.id !== null) {
 			const request = pending.get(frame.id);
 			if (!request) return;
 			pending.delete(frame.id);
@@ -109,18 +106,16 @@ export function connectSessions(handlers: {
 	});
 	return {
 		close: () => socket.close(),
-		async request<T = void>(
-			op: string,
-			target: { profileId: string; sessionId?: string },
-			fields?: { text: string; images?: TurnImage[] },
-		) {
+		async request<T = void>(command: BrowserCommand) {
 			if (socket.readyState !== WebSocket.OPEN)
 				throw new Error("Not connected to Pi");
 			const id = String(++nextId);
+			const frame = { id, ...command };
+			if (!isSessionCommand(frame)) throw new Error("Invalid session command");
 			return new Promise<T>((resolve, reject) => {
 				pending.set(id, { resolve: (value) => resolve(value as T), reject });
 				try {
-					socket.send(JSON.stringify({ id, op, ...target, ...fields }));
+					socket.send(JSON.stringify(frame));
 				} catch (error) {
 					pending.delete(id);
 					reject(error);

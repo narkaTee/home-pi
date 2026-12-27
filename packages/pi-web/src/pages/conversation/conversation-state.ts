@@ -2,7 +2,7 @@ import { createSignal, onSettled } from "solid-js";
 import { api, message, type ProfileCapabilities } from "../../api";
 import {
 	connectSessions,
-	imageMimeTypes,
+	isImageMimeType,
 	type Message,
 	type PiEvent,
 	type SessionEvent,
@@ -42,6 +42,9 @@ const maxImages = 8;
 const maxImageBytes = 10 * 1024 * 1024;
 
 function encodeImage(file: File): Promise<TurnImage> {
+	const mimeType = file.type;
+	if (!isImageMimeType(mimeType))
+		return Promise.reject(new Error(`Unsupported image format: ${mimeType}`));
 	return new Promise((resolve, reject) => {
 		const reader = new FileReader();
 		const failure = () => reject(new Error(`Could not read ${file.name}.`));
@@ -51,7 +54,7 @@ function encodeImage(file: File): Promise<TurnImage> {
 			const result = reader.result;
 			if (typeof result !== "string") return failure();
 			resolve({
-				mimeType: file.type,
+				mimeType,
 				data: result.slice(result.indexOf(",") + 1),
 			});
 		};
@@ -131,10 +134,10 @@ export function createConversationState() {
 		setOperationStatus(undefined);
 	}
 	async function watch(socket: NonNullable<typeof client>) {
-		const snapshot = await socket.request<{ sessions: SessionSummary[] }>(
-			"watch",
-			{ profileId },
-		);
+		const snapshot = await socket.request<{ sessions: SessionSummary[] }>({
+			op: "watch",
+			profileId,
+		});
 		if (client === socket) setSessions(snapshot.sessions);
 	}
 	async function attach(
@@ -142,7 +145,8 @@ export function createConversationState() {
 		id: string,
 		keepDraft = false,
 	) {
-		const snapshot = await socket.request<Snapshot>("attach", {
+		const snapshot = await socket.request<Snapshot>({
+			op: "attach",
 			profileId,
 			sessionId: id,
 		});
@@ -353,8 +357,9 @@ export function createConversationState() {
 	function changeProfile(id: string) {
 		if (profileId === id) return;
 		return perform(async (socket) => {
-			if (sessionId) await socket.request("detach", { profileId, sessionId });
-			await socket.request("unwatch", { profileId });
+			if (sessionId)
+				await socket.request({ op: "detach", profileId, sessionId });
+			await socket.request({ op: "unwatch", profileId });
 			profileId = id;
 			setCapabilities(undefined);
 			setCapabilityError("");
@@ -370,7 +375,7 @@ export function createConversationState() {
 		if (id === sessionId) return;
 		return perform(async (socket) => {
 			if (sessionId) {
-				await socket.request("detach", { profileId, sessionId });
+				await socket.request({ op: "detach", profileId, sessionId });
 				select();
 			}
 			await attach(socket, id);
@@ -378,9 +383,10 @@ export function createConversationState() {
 		});
 	}
 	function startDraft() {
-		if ((!chatEnabled() && !imageEnabled()) || !sessionId) return;
+		const id = sessionId;
+		if ((!chatEnabled() && !imageEnabled()) || !id) return;
 		return perform(async (socket) => {
-			await socket.request("detach", { profileId, sessionId });
+			await socket.request({ op: "detach", profileId, sessionId: id });
 			select();
 			setDraft("");
 		});
@@ -394,9 +400,7 @@ export function createConversationState() {
 		)
 			return;
 		const next = [...images(), ...files];
-		if (
-			files.some((file) => !imageMimeTypes.includes(file.type) || !file.size)
-		) {
+		if (files.some((file) => !isImageMimeType(file.type) || !file.size)) {
 			setError("Choose nonempty JPEG, PNG, GIF, or WebP images.");
 			return;
 		}
@@ -455,11 +459,11 @@ export function createConversationState() {
 			const pending = previewSubmission("image-generation", text);
 			setOperationStatus("generatingImage");
 			try {
-				const result = await socket.request<{ sessionId: string }>(
-					"generate_image",
-					{ profileId },
-					await submissionFields(text, files, pending),
-				);
+				const result = await socket.request<{ sessionId: string }>({
+					op: "generate_image",
+					profileId,
+					...(await submissionFields(text, files, pending)),
+				});
 				setDraft((value) => (value === text ? "" : value));
 				setImages([]);
 				await attach(socket, result.sessionId);
@@ -483,13 +487,19 @@ export function createConversationState() {
 			try {
 				const fields = await submissionFields(text, files, pending);
 				if (!id) {
-					const target = await socket.request<SessionTarget>("create", {
+					const target = await socket.request<SessionTarget>({
+						op: "create",
 						profileId,
 					});
 					id = target.sessionId;
 					await attach(socket, id, true);
 				}
-				await socket.request("turn", { profileId, sessionId: id }, fields);
+				await socket.request({
+					op: "turn",
+					profileId,
+					sessionId: id,
+					...fields,
+				});
 			} catch (err) {
 				if (pending) clearSubmission(pending);
 				if (message(err) === "IMAGE_INPUT_UNSUPPORTED")
@@ -504,7 +514,7 @@ export function createConversationState() {
 		if (!client || !sessionId || !busy() || aborting) return;
 		aborting = true;
 		try {
-			await client.request("abort", { profileId, sessionId });
+			await client.request({ op: "abort", profileId, sessionId });
 		} catch (err) {
 			if (!disposed) setError(message(err));
 		} finally {
@@ -520,7 +530,7 @@ export function createConversationState() {
 		)
 			return;
 		return perform(async (socket) => {
-			await socket.request("delete", { profileId, sessionId: id });
+			await socket.request({ op: "delete", profileId, sessionId: id });
 		});
 	}
 	return {

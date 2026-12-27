@@ -17,6 +17,10 @@
 		"./roam-assist": {
 			"types": "./generated/roam-assist.d.ts",
 			"default": "./generated/roam-assist.js"
+		},
+		"./session": {
+			"types": "./generated/session.d.ts",
+			"default": "./generated/session.js"
 		}
 	},
 	"scripts": {

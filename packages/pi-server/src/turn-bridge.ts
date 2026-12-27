@@ -1,4 +1,13 @@
 import type { TurnTool, TurnToolResult, TurnTools } from "@home-pi/pi-runtime";
+import type {
+	SessionCommand,
+	SessionToolCallFrame,
+} from "@home-pi/protocol/session";
+
+type ToolReply = Omit<
+	Extract<SessionCommand, { op: "tool_result" }>,
+	"id" | "op"
+>;
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
 	return !!value && typeof value === "object" && !Array.isArray(value);
@@ -72,8 +81,8 @@ const unknownOutcome = () =>
 export function createTurnBridge(
 	turn: ReturnType<typeof parseTurnTools>,
 	scope: { turnId: string; profileId: string; sessionId: string },
-	send: (frame: unknown) => void,
-): TurnTools & { accept(frame: Record<string, unknown>): boolean } {
+	send: (frame: SessionToolCallFrame) => void,
+): TurnTools & { accept(frame: ToolReply): boolean } {
 	const names = new Set(turn.tools.map(({ name }) => name));
 	const pending = new Map<string, (result: TurnToolResult) => void>();
 	let closed = false;
@@ -102,11 +111,7 @@ export function createTurnBridge(
 			if (
 				frame.turnId !== scope.turnId ||
 				frame.profileId !== scope.profileId ||
-				frame.sessionId !== scope.sessionId ||
-				typeof frame.callId !== "string" ||
-				!isRecord(frame.result) ||
-				typeof frame.result.error !== "boolean" ||
-				!isRecord(frame.result.data)
+				frame.sessionId !== scope.sessionId
 			)
 				return false;
 			const finish = pending.get(frame.callId);

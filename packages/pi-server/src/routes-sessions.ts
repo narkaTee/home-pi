@@ -1,4 +1,12 @@
 import websocket from "@fastify/websocket";
+import {
+	isSessionCommand,
+	isSessionId,
+	isSessionRequestId,
+	type SessionCommand,
+	type SessionImage,
+	type SessionServerFrame,
+} from "@home-pi/protocol/session";
 import type { FastifyInstance } from "fastify";
 import type { AccessPolicy, Operation } from "./access-policy.js";
 import { InvalidProfileId, ProfileNotFound } from "./config-store/index.js";
@@ -10,6 +18,7 @@ import type {
 import {
 	createTurnBridge,
 	InvalidRemoteToolOffer,
+	isRecord,
 	parseTurnTools,
 } from "./turn-bridge.js";
 
@@ -38,8 +47,7 @@ const operations = {
 	turn: "session:control",
 	abort: "session:control",
 	tool_result: "session:control",
-} as const satisfies Record<string, Operation>;
-const identifiers = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
+} as const satisfies Record<SessionCommand["op"], Operation>;
 const errors = new Set([
 	"INVALID_INPUT",
 	"IMAGE_INPUT_UNSUPPORTED",
@@ -59,27 +67,10 @@ const errors = new Set([
 ]);
 
 const maxImageBytes = 10 * 1024 * 1024;
-const imageMimeTypes = new Set([
-	"image/jpeg",
-	"image/png",
-	"image/gif",
-	"image/webp",
-]);
 
-function parseTurnImages(value: unknown): TurnImage[] | undefined {
-	if (value === undefined) return;
-	if (!Array.isArray(value) || value.length > 8)
-		throw new Error("INVALID_INPUT");
+function parseTurnImages(images?: SessionImage[]): TurnImage[] | undefined {
 	let remaining = maxImageBytes;
-	return value.map((image: unknown) => {
-		if (!image || typeof image !== "object") throw new Error("INVALID_INPUT");
-		const { data, mimeType } = image as Record<string, unknown>;
-		if (
-			typeof mimeType !== "string" ||
-			!imageMimeTypes.has(mimeType) ||
-			typeof data !== "string"
-		)
-			throw new Error("INVALID_INPUT");
+	return images?.map(({ data, mimeType }) => {
 		const bytes = Buffer.from(data, "base64");
 		remaining -= bytes.length;
 		if (!bytes.length || remaining < 0 || bytes.toString("base64") !== data)
@@ -101,7 +92,7 @@ export async function registerSessionRoutes(
 		"/api/profiles/:profileId/sessions/:sessionId/images/:imageId",
 		async (req, reply) => {
 			const { profileId, sessionId, imageId } = req.params;
-			if (!identifiers.test(profileId) || !identifiers.test(sessionId))
+			if (!isSessionId(profileId) || !isSessionId(sessionId))
 				return reply.code(404).send({ error: "Image not found" });
 			if (
 				!(await access.authorize(req, "session:observe", {
@@ -143,7 +134,7 @@ export async function registerSessionRoutes(
 			let bridge: ReturnType<typeof createTurnBridge> | undefined;
 			const watches = new Map<string, SessionEvent[] | null>();
 			const attached = new Set<string>();
-			const send = (payload: unknown) => {
+			const send = (payload: SessionServerFrame) => {
 				if (socket.readyState !== socket.OPEN) return;
 				try {
 					socket.send(JSON.stringify(payload));
@@ -183,43 +174,18 @@ export async function registerSessionRoutes(
 				let id: string | null = null;
 				try {
 					if (binary) throw new Error("INVALID_INPUT");
-					let command: Record<string, unknown>;
+					let command: unknown;
 					try {
 						command = JSON.parse(raw);
 					} catch {
 						throw new Error("INVALID_INPUT");
 					}
-					if (!command || typeof command !== "object" || Array.isArray(command))
-						throw new Error("INVALID_INPUT");
-					if (
-						typeof command.id !== "string" ||
-						!command.id ||
-						command.id.length > 128
-					)
-						throw new Error("INVALID_INPUT");
-					id = command.id;
-					const { op, profileId, sessionId, text, systemPrompt } = command;
-					if (
-						typeof op !== "string" ||
-						!Object.hasOwn(operations, op) ||
-						typeof profileId !== "string" ||
-						!identifiers.test(profileId)
-					)
-						throw new Error("INVALID_INPUT");
-					const action = op as keyof typeof operations;
-					if (systemPrompt !== undefined && action !== "turn")
-						throw new Error("INVALID_INPUT");
-					const scoped =
-						action !== "watch" &&
-						action !== "unwatch" &&
-						action !== "create" &&
-						action !== "generate_image";
-					if (
-						scoped &&
-						(typeof sessionId !== "string" || !identifiers.test(sessionId))
-					)
-						throw new Error("INVALID_INPUT");
-					const session = scoped ? String(sessionId) : undefined;
+					if (isRecord(command) && isSessionRequestId(command.id))
+						id = command.id;
+					if (!isSessionCommand(command)) throw new Error("INVALID_INPUT");
+					const { op: action, profileId } = command;
+					const session =
+						"sessionId" in command ? command.sessionId : undefined;
 					if (
 						!(await access.authorize(req, operations[action], {
 							profileId,
@@ -230,7 +196,7 @@ export async function registerSessionRoutes(
 					if (socket.readyState !== socket.OPEN) return;
 					const key = `${profileId}:${session}`;
 					const ok = (result?: unknown) =>
-						send({ kind: "response", id, ok: true, result });
+						send({ kind: "response", id: command.id, ok: true, result });
 					switch (action) {
 						case "watch": {
 							const pending: SessionEvent[] = [];
@@ -275,17 +241,10 @@ export async function registerSessionRoutes(
 							)
 								throw new Error("FORBIDDEN");
 							if (socket.readyState !== socket.OPEN) return;
-							if (
-								typeof text !== "string" ||
-								!text.trim() ||
-								command.assist !== undefined ||
-								sessionId !== undefined
-							)
-								throw new Error("INVALID_INPUT");
 							return ok(
 								await service.generateImage(
 									profileId,
-									text,
+									command.text,
 									parseTurnImages(command.images),
 								),
 							);
@@ -306,19 +265,13 @@ export async function registerSessionRoutes(
 							await service.deleteSession(profileId, session);
 							break;
 						case "turn": {
-							if (typeof text !== "string" || !text.trim())
-								throw new Error("INVALID_INPUT");
+							const { text, systemPrompt } = command;
 							if (
 								(systemPrompt !== undefined || command.assist !== undefined) &&
 								!canBridgeTools
 							)
 								throw new Error("FORBIDDEN");
-							if (
-								systemPrompt !== undefined &&
-								(typeof systemPrompt !== "string" ||
-									!systemPrompt.trim() ||
-									!attached.has(key))
-							)
+							if (systemPrompt !== undefined && !attached.has(key))
 								throw new Error("INVALID_INPUT");
 							if (command.assist === undefined) {
 								await service.startTurn(profileId, session, text, {
@@ -331,7 +284,7 @@ export async function registerSessionRoutes(
 								throw new Error("INVALID_INPUT");
 							bridge = createTurnBridge(
 								parseTurnTools(command.assist),
-								{ turnId: id, profileId, sessionId: session },
+								{ turnId: command.id, profileId, sessionId: session },
 								send,
 							);
 							try {
