@@ -1,7 +1,17 @@
 {
 	"name": "@home-pi/pi-web",
 	"version": "0.1.0",
-	"private": true,
+	"description": "Ready-built Home Pi frontend assets",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/narkaTee/home-pi.git",
+		"directory": "packages/pi-web"
+	},
+	"publishConfig": {
+		"access": "public",
+		"registry": "https://registry.npmjs.org/"
+	},
 	"type": "module",
 	"scripts": {
 		"dev": "vite",
@@ -19,14 +29,12 @@
 		"index.d.ts",
 		"dist/client"
 	],
-	"dependencies": {
-		"@home-pi/protocol": "0.2.0",
+	"devDependencies": {
+		"@home-pi/protocol": "0.1.0",
 		"@solidjs/meta": "^2.0.0",
 		"@solidjs/router": "^2.0.1",
 		"@solidjs/web": "^2.0.4",
-		"solid-js": "^2.0.4"
-	},
-	"devDependencies": {
+		"solid-js": "^2.0.4",
 		"@solidjs/testing-library": "^1.0.0-rc.2",
 		"@solidjs/vite-plugin": "^3.0.1",
 		"@testing-library/jest-dom": "^8.0.0",

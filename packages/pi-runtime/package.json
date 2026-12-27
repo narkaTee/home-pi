@@ -1,7 +1,17 @@
 {
 	"name": "@home-pi/pi-runtime",
 	"version": "0.1.0",
-	"private": true,
+	"description": "Native Pi sessions and profile configuration for Home Pi",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/narkaTee/home-pi.git",
+		"directory": "packages/pi-runtime"
+	},
+	"publishConfig": {
+		"access": "public",
+		"registry": "https://registry.npmjs.org/"
+	},
 	"type": "module",
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
@@ -21,7 +31,7 @@
 	},
 	"files": [
 		"dist",
-		"README.md"
+		"src"
 	],
 	"devDependencies": {
 		"vitest": "^5.1.2"

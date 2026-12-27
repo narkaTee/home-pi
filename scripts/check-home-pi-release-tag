@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${TAG:?Set TAG to the expected Git tag.}"
+: "${GITHUB_SHA:?Set GITHUB_SHA to the release commit.}"
+ref="refs/tags/$TAG"
+refs=$(git ls-remote origin "$ref" "$ref^{}")
+# Use the peeled commit for an annotated tag and the direct ref otherwise.
+actual=$(awk -v ref="$ref" '$2 == ref { direct = $1 } $2 == ref "^{}" { peeled = $1 } END { print (peeled ? peeled : direct) }' <<< "$refs")
+if [[ -z $actual && ${REQUIRE_TAG:-0} == 0 ]]; then
+  exit 0
+fi
+if [[ $actual != "$GITHUB_SHA" ]]; then
+  printf 'Expected %s to point to %s, found %s.\n' "$TAG" "$GITHUB_SHA" "${actual:-nothing}" >&2
+  exit 1
+fi

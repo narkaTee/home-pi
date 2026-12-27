@@ -1,7 +1,17 @@
 {
 	"name": "@home-pi/pi-server",
 	"version": "0.1.0",
-	"private": true,
+	"description": "HTTP and WebSocket server for Home Pi",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/narkaTee/home-pi.git",
+		"directory": "packages/pi-server"
+	},
+	"publishConfig": {
+		"access": "public",
+		"registry": "https://registry.npmjs.org/"
+	},
 	"type": "module",
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
@@ -19,12 +29,12 @@
 	"dependencies": {
 		"@fastify/websocket": "^11.3.8",
 		"@home-pi/pi-runtime": "0.1.0",
-		"@home-pi/protocol": "0.2.0",
+		"@home-pi/protocol": "0.1.0",
 		"fastify": "^5.12.8"
 	},
 	"files": [
 		"dist",
-		"README.md"
+		"src"
 	],
 	"devDependencies": {
 		"@types/ws": "^8.18.2",

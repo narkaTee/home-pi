@@ -1,6 +1,13 @@
 {
 	"name": "@home-pi/protocol",
-	"version": "0.2.0",
+	"version": "0.1.0",
+	"description": "Wire protocol types and validators for Home Pi",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/narkaTee/home-pi.git",
+		"directory": "packages/protocol"
+	},
 	"publishConfig": {
 		"access": "public",
 		"registry": "https://registry.npmjs.org/"

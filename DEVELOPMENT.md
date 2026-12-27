@@ -28,9 +28,9 @@ Home Assistant components:
 
 ## Tests
 
-- `npm test` runs all workspace and dev helper JavaScript suites through `scripts/test-workspaces.mjs`. It runs them in parallel locally and limits CI to two suites at a time. No build is required.
+- `npm test` runs the workspace tests. No build is required.
 - `npm test -w @home-pi/pi-server` runs just the Pi server package suite. Use the same command with any other workspace name to run its suite.
-- `npm run test:dev` runs just the dev helper suite.
+- `npm run test:dev` runs the dev helper and release script tests.
 - `npm run build` builds the workspace and checks TypeScript separately.
 - Run Home Assistant integration tests from `ha-integration/`. See the [integration development guide](ha-integration/DEVELOPMENT.md).
 
@@ -54,11 +54,9 @@ To stage a build without deploying, run `node dev/helpers/haos-app-context.ts BU
 
 Run `npm run check -w home-pi-profiles` and `npm test -w home-pi-profiles` to check the plugin. Its integration test stages the protocol as a real package directory because Roam does not load it through a workspace symlink.
 
-## Home Assistant app CI
+## Home Assistant app checks
 
-The [CI workflow](.github/workflows/ci.yaml) runs the same checks on pull requests, pushes to `main`, and the merge queue. It builds and smoke tests the Home Pi image on native `amd64` and `arm64` runners using the [same local action](.github/actions/home-pi-build-and-smoke/action.yaml) as the candidate workflow. CI does not publish images. The [app lint workflow](.github/workflows/app-lint.yaml) follows the Home Assistant example by discovering apps and running the upstream linter once per app.
-
-CI fails if the checked-in protocol code or copied fixtures are stale, including files in the `ha-integration` submodule. Run `npm run generate -w @home-pi/protocol` to regenerate them, then commit the outputs and update the submodule pointer when it changes.
+After changing the protocol schemas or fixtures, run `npm run generate -w @home-pi/protocol`. Commit the generated files and update the `ha-integration` submodule pointer if its fixtures changed.
 
 Run the app-specific checks from the repository root:
 
@@ -68,14 +66,13 @@ podman build -f apps/home-pi/Dockerfile -t localhost/home-pi:ci .
 ./scripts/smoke-home-pi-image localhost/home-pi:ci
 ```
 
-The smoke test checks startup, rejection of a request outside Ingress, default profiles, persistence across container starts, graceful shutdown, and the bundled UI. It does not replace testing an install or upgrade from the Apps store on HAOS.
+## Home Pi releases
 
-## Home Pi release candidates
+1. Match the version in `apps/home-pi/config.yaml`, the public npm package manifests, and their internal dependency pins. Update `package-lock.json`.
+2. Finalize `apps/home-pi/CHANGELOG.md` under the matching version heading. Remove `Unreleased` and leave the Pi Roam changelog alone.
+3. Commit and push to `main`, then run [Release](.github/workflows/release.yaml) from `main`. Do not create the Git tag manually.
 
-1. In GitHub Actions, run [Home Pi candidate](.github/workflows/home-pi-candidate.yaml) against the branch or tag containing the commit you want to test. The workflow reads the release version from `apps/home-pi/config.yaml` and passes the Supervisor labels to the shared build and smoke action. Each runner builds and smoke tests its local image before logging in and pushing that same image.
-2. After both jobs pass, the workflow publishes the tested images as a multi-architecture candidate in `ghcr.io/narkatee/home-pi-candidate`. The run summary records the source commit, the version alias for the test store, and the exact manifest digest. Make the candidate package public before testing anonymous pulls from Supervisor.
-3. In a test app repository, point the Home Pi manifest's `image` at the candidate package and keep `version` unchanged. Install through the Home Assistant app store and verify Ingress and persistence. The version alias moves when a new candidate is published for the same version, so record which workflow run and digest you verified.
-4. Promote that exact manifest to `ghcr.io/narkatee/home-pi:<version>` without rebuilding. This is manual. Verify the release tag is publicly pullable before exposing the matching manifest on the public app store branch. The candidate workflow does not publish npm packages, Pi Roam, or the release image.
+If a job fails, fix the issue and use **Re-run failed jobs** rather than starting a new run.
 
 ## Brand artwork
 
