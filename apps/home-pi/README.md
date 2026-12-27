@@ -1,32 +1,22 @@
-# home-pi app
+# Home Pi
 
-The Home Assistant app composes the workspace packages. It trusts direct session WebSocket requests from the HA bridge gateway for the Assist integration. To enable native Assist tools, set the same `assist_bridge_token` in the app and the [Home Pi integration](https://github.com/narkaTee/home-pi-integration). Ingress WebSocket clients and the configuration editor require an administrator. Do not publish the app port.
+Run [Pi](https://pi.dev/) on Home Assistant OS. Open its web interface from Home Assistant to chat, pick up a saved session, or configure a profile for a new job.
 
-## Development
+## What you can do
 
-From the repository root:
+- **Chat in your browser.** Start a session from Home Assistant and return to it later.
+- **Give each job its own profile.** Each profile has its own instructions, tools, extensions, and workspace. Profiles can share provider credentials and model definitions while using different models.
+- **Use native Pi packages.** Install and update packages from the web interface, or bring over the settings and extensions you already use with Pi.
 
-```sh
-npm ci
-npm run build
-cd apps/home-pi
-HOME_PI_STANDALONE=1 npm run dev
-```
+## Connect it to Home Assistant
 
-Open http://127.0.0.1:8099/. For the VM workflow, see the [HAOS dev helper](../../dev/README.md#haos-development-vm).
+The app runs Pi and provides the web interface. You can use it without the integration. Add the separate [Home Pi integration](https://github.com/narkaTee/home-pi-integration) when you want to use your profiles in Assist or automations.
 
-## Container build
+- **Assist:** Talk to Pi through your Home Assistant voice assistant. You can also enable control of devices you’ve exposed to Assist.
+- **AI Tasks:** Generate text or structured data in an automation, or create images with a compatible model.
 
-Build from the repository root with `podman build -f apps/home-pi/Dockerfile -t home-pi:local .`. The image runs the bundled Home Pi server and serves the built frontend. The Pi SDK stays external and is installed through `@home-pi/pi-runtime` using the root lockfile, so Pi ships with its normal dependencies and assets.
+For example, give your Assist profile instructions to keep spoken replies short. Give a separate automation profile a model that accepts images, then use it to turn a camera snapshot into a short notification. Both profiles can share credentials without sharing prompts or workspaces.
 
-## Configuration
+## Get started
 
-The data directory defaults to `/data/agent` (or `./data` in standalone mode). At startup the app creates the `conversation` (Conversation) and `ai-task` (AI Task) profiles if missing, without overwriting existing profiles.
-
-See [Pi Server profile configuration](../../packages/pi-server/README.md#configure-profiles) for the shared directory layout and settings precedence.
-
-## Profile packages
-
-Open **Settings**, select a profile, and use **Packages** to install, update, or remove native Pi packages. For example, install `npm:@narkatee/pi-web-tools` or `git:github.com/narkaTee/pi-web-tools`. The panel installs and removes packages in the workspace's `.pi/settings.json`, not in the profile JSON. It also lists packages declared in the profile's `settings.json`. Edit that JSON directly to add or remove a profile declaration. An update follows native Pi behavior and checks for matching packages in both scopes. Start a fresh session to load changed packages. Only install trusted packages: their code can access server credentials and anything the server can access.
-
-For `pi-web-tools`, set **Brave Search API key** (`brave_search_api_key`) in the add-on configuration and restart to enable `web_search`. A directly supplied `BRAVE_SEARCH_API_KEY` environment variable takes precedence. `web_fetch` does not need the key. The key is process-wide, not scoped to the profile, and is not exposed through the profile editor.
+Start the app, select **Open Web UI**, and configure a provider and model. See the **Documentation** tab for setup, package management, and troubleshooting.

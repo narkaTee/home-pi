@@ -34,6 +34,33 @@ Home Assistant components:
 - `npm run build` builds the workspace and checks TypeScript separately.
 - Run Home Assistant integration tests from `ha-integration/`. See the [integration development guide](ha-integration/DEVELOPMENT.md).
 
+## Home Assistant app development
+
+### Home Pi
+
+To run the app locally without a Supervisor, run these commands from the repository root:
+
+```sh
+npm ci
+npm run build
+cd apps/home-pi
+HOME_PI_STANDALONE=1 npm run dev
+```
+
+Open `http://127.0.0.1:8099/`. To exercise Ingress and the integration, use the [HAOS development VM](dev/README.md#haos-development-vm).
+
+To build the image from the repository root, run `podman build -f apps/home-pi/Dockerfile -t home-pi:local .`. The app serves the bundled server and frontend. The Pi SDK stays external and is installed through `@home-pi/pi-runtime` using the root lockfile.
+
+### Home Pi Roam
+
+Use [`dev/haos sync-roam`](dev/README.md#pi-roam-in-the-haos-development-vm) to deploy the app to the local HAOS VM. Roam runs as an unprivileged user without the Supervisor token.
+
+The image loads bundled plugins from `plugins/` as required by Roam's device policy. Rebuild the app to update them. The pinned Roam runtime and lockfile live under `apps/home-pi-roam/runtime/`. The build stages the profiles plugin outside the development workspace and installs dependencies at build time, not startup.
+
+To stage a build without deploying, run `node dev/helpers/haos-app-context.ts BUILD_CONTEXT home-pi-roam-dev`. Development staging uses a tarball of the workspace protocol. For production staging, use `home-pi-roam` instead. It uses the same Dockerfile but keeps the exact npm dependency on `@home-pi/protocol`, which must be published before the image is built.
+
+Run `npm run check -w home-pi-profiles` and `npm test -w home-pi-profiles` to check the plugin. Its integration test stages the protocol as a real package directory because Roam does not load it through a workspace symlink.
+
 ## Home Assistant app CI
 
 The [CI workflow](.github/workflows/ci.yaml) runs the same checks on pull requests, pushes to `main`, and the merge queue. It builds and smoke tests the Home Pi image with Docker in parallel on native `amd64` and `arm64` runners. It does not publish images. The [app lint workflow](.github/workflows/app-lint.yaml) follows the Home Assistant example by discovering apps and running the upstream linter once per app.

@@ -1,0 +1,33 @@
+# Home Pi documentation
+
+## Install and start
+
+1. In Home Assistant OS, go to **Settings → Apps → Install app**. Open the menu and choose **Repositories**.
+2. Add `https://github.com/narkaTee/home-pi`, select **home-pi**, and install it. This requires a published app image.
+3. Start the app and select **Open Web UI**. Sign in to Home Assistant as an administrator to use the app.
+
+## Configure a profile
+
+1. In the Home Pi web interface, open **Settings → Providers**. Configure your credentials and a default provider and model, or use a provider that is already configured.
+2. Open **Settings → Profiles** and select a profile. The app creates **Conversation** (`conversation`) and **AI Task** (`ai-task`) if they are missing. It does not overwrite existing profiles.
+3. Set the profile's model and instructions as needed, then start a new session to try it. Changes to settings apply to new sessions.
+
+Provider credentials and model definitions are shared. Profile settings and workspaces are separate. See [Pi Server profile configuration](https://github.com/narkaTee/home-pi/blob/main/packages/pi-server/README.md#configure-profiles) for the directory layout and model defaults. Home Pi stores its data under `/data/agent`.
+
+## Connect to Home Assistant
+
+Install the separate [Home Pi integration](https://github.com/narkaTee/home-pi-integration#installation) for Assist or AI Tasks. Follow the [integration configuration guide](https://github.com/narkaTee/home-pi-integration#configuration) and select the **Home Pi** backend. Use the app's internal address on port `8099`, not the browser URL opened by Home Assistant.
+
+Select an existing profile when adding a conversation agent or AI Task. Image generation requires a profile with an image generation model. You do not need to publish the app port.
+
+## Install Pi packages
+
+In the Home Pi web interface, open **Settings → Profiles**, select a profile, and open **Packages**. The panel installs and removes packages in the workspace's `.pi/settings.json`. To add or remove a package declared at the profile level, edit the profile's `settings.json`. Updates check both scopes. Start a new session after changing packages.
+
+## Troubleshooting
+
+- If the web interface does not open, check that the app is running and that you are signed in as an administrator. Look in the app's **Log** tab for startup errors.
+- If the integration cannot connect, check that it uses the app's internal address rather than the browser URL. Keep the port private.
+- If a profile cannot run a task, check its provider credentials and model. The selected model must support the requested operation.
+
+Report issues in the [Home Pi repository](https://github.com/narkaTee/home-pi/issues). Home Pi is licensed under the [MIT License](https://github.com/narkaTee/home-pi/blob/main/LICENSE).
