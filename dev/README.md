@@ -81,6 +81,31 @@ Each `sync` still copies config into the app's `/data/agent/`. For an installed 
 
 Defaults are 2 CPUs and 4096 MiB RAM. Overrides: `HAOS_CPUS`, `HAOS_MEMORY`, `HAOS_WEB_PORT`, `HAOS_SSH_PORT`, `HAOS_FIRMWARE`, `HAOS_DIR`, `HAOS_LOCAL_APPS_DIR` and `HAOS_APP_DATA_DIR`. Use the same values for each command.
 
+### Clean VM for store and Marketplace installs
+
+`dev/haos-clean` runs a second VM without Home Pi, so you can test installation the way a user does it. It needs the prepared image from `dev/haos setup`, but no setup of its own.
+
+```sh
+dev/haos-clean start   # Create the disk on first use and start the VM
+dev/haos-clean stop    # Shut down and keep installed components
+dev/haos-clean reset   # Delete clean VM data without confirmation
+dev/haos-clean status
+dev/haos-clean logs    # Follow the store-installed Home Pi app
+dev/haos-clean ssh
+```
+
+Open http://localhost:18124/ and sign in as `admin` / `admin`. Use `localhost` here and `127.0.0.1` for the dev VM, because Ingress cookies are shared between ports on the same hostname.
+
+1. Add `https://github.com/narkaTee/home-pi` as an app store repository and install Home Pi.
+2. Install the integration through the Marketplace as described in its [README](../ha-integration/README.md).
+3. Install Pi extensions in Home Pi under **Settings → Packages**.
+
+This tests published versions, not your checkout. `sync` and `sync-roam` are refused, and Pi config is not copied. To test an update, keep the VM's disk and start it again after publishing the new version.
+
+Both VMs can run at once. The clean VM stores its data in `.local/haos-clean/` and only reads the prepared image, SSH key and API token from `.local/haos/`. If you rebuild the prepared image, run `dev/haos-clean reset`.
+
+Overrides: `HAOS_CLEAN_DIR`, `HAOS_CLEAN_WEB_PORT` and `HAOS_CLEAN_SSH_PORT`. `HAOS_DIR`, `HAOS_CPUS`, `HAOS_MEMORY` and `HAOS_FIRMWARE` also apply.
+
 ### Pi Roam in the HAOS development VM
 
 Restart an already running VM once to pick up the Roam port forward, then run `dev/haos sync-roam`. It installs or rebuilds only `home-pi-roam`, sets its dev port and publishes the app port inside the guest. It stages the workspace plugin outside the workspace and leaves the original app and integration alone. It packs the protocol from your checkout into the temporary build context, so no protocol publish is needed.

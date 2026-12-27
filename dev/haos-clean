@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# HAOS VM without any Home Pi components, for testing store and Marketplace installs.
+# It shares the prepared image of dev/haos and never writes to that directory.
+set -euo pipefail
+
+ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+cd "$ROOT"
+
+BASE=${HAOS_DIR:-"$ROOT/.local/haos"}
+DIR=${HAOS_CLEAN_DIR:-"$ROOT/.local/haos-clean"}
+PORT=${HAOS_CLEAN_WEB_PORT:-18124}
+SSH_PORT=${HAOS_CLEAN_SSH_PORT:-22223}
+# HA Ingress cookies ignore ports. A different hostname keeps both VMs usable in one browser.
+URL="http://localhost:$PORT/"
+
+usage() {
+  echo 'Usage: dev/haos-clean {start|stop|status|reset|logs|ssh [command...]}' >&2
+  exit 1
+}
+
+case ${1:-} in
+  start|stop|status|reset|logs|ssh) ;;
+  sync|sync-roam)
+    echo "dev/haos-clean does not support $1. Install from the app store and Marketplace, or use dev/haos $1." >&2
+    exit 1 ;;
+  *) usage ;;
+esac
+
+[[ -f "$BASE/frozen" && -f "$BASE/prepared.qcow2" ]] || {
+  echo 'No prepared image. Run dev/haos setup VERSION first.' >&2
+  exit 1
+}
+mkdir -p "$DIR"
+BASE=$(cd "$BASE" && pwd -P)
+DIR=$(cd "$DIR" && pwd -P)
+[[ ! "$DIR" -ef "$BASE" ]] || { echo 'HAOS_CLEAN_DIR must differ from HAOS_DIR.' >&2; exit 1; }
+
+haos() {
+  HAOS_DIR="$DIR" HAOS_BASE_DIR="$BASE" HAOS_WEB_PORT="$PORT" HAOS_SSH_PORT="$SSH_PORT" \
+    HAOS_ROAM_PORT='' "$ROOT/dev/haos" "$@"
+}
+
+running() {
+  [[ $(haos status) == Running* ]]
+}
+
+base_id() {
+  printf '%s ' "$BASE/prepared.qcow2"
+  stat -c '%i %Y %s' "$BASE/prepared.qcow2"
+}
+
+create_disk() {
+  rm -f "$DIR/working.qcow2" "$DIR/ready"
+  base_id > "$DIR/base-id"
+  qemu-img create -q -f qcow2 -F qcow2 -b "$BASE/prepared.qcow2" "$DIR/working.qcow2"
+}
+
+core_running() {
+  curl -fsS --max-time 3 -H "Authorization: Bearer $(<"$BASE/api-token")" "http://127.0.0.1:$PORT/api/config" 2>/dev/null |
+    node -e 'let s = ""; process.stdin.on("data", c => s += c); process.stdin.on("end", () => { try { process.exit(JSON.parse(s).state === "RUNNING" ? 0 : 1); } catch { process.exit(1); } });'
+}
+
+start() {
+  if running; then
+    echo 'VM is already running.'
+  else
+    if [[ ! -f "$DIR/working.qcow2" ]]; then
+      echo 'Creating a clean disk from the prepared image...'
+      create_disk
+    elif [[ ! -f "$DIR/base-id" || $(<"$DIR/base-id") != "$(base_id)" ]]; then
+      echo 'The prepared image changed, so this disk is no longer usable. Run dev/haos-clean reset.' >&2
+      exit 1
+    fi
+    haos start >/dev/null
+  fi
+
+  # Older prepared images lack the area and Assist setup. Apply it once per clean disk.
+  if [[ ! -f "$DIR/ready" ]]; then
+    echo 'Waiting for Home Assistant...'
+    for ((i=0; i<180; i++)); do
+      if core_running; then break; fi
+      running || { echo "VM stopped unexpectedly. Check $DIR/serial.log." >&2; exit 1; }
+      sleep 2
+    done
+    ((i < 180)) || { echo 'Timed out waiting for Home Assistant.' >&2; exit 1; }
+    node "$ROOT/dev/helpers/haos/fixtures.mjs" "$BASE" "$PORT"
+    touch "$DIR/ready"
+  fi
+  echo "Clean VM: $URL (admin / admin). Serial log: $DIR/serial.log"
+}
+
+reset() {
+  if running; then echo 'VM is running; run dev/haos-clean stop first.' >&2; exit 1; fi
+  echo 'Deleting clean VM data. The dev VM is not affected.'
+  create_disk
+}
+
+logs() {
+  local slug
+  # Store apps are prefixed with a repository hash, for example a1b2c3d4_home_pi.
+  slug=$(haos ssh 'ha apps list --raw-json' | node -e '
+    let s = "";
+    process.stdin.on("data", c => s += c);
+    process.stdin.on("end", () => {
+      const { data } = JSON.parse(s);
+      const app = (data.apps ?? data.addons).find(({ slug }) => /^[a-z0-9]+_home_pi$/.test(slug));
+      if (app) console.log(app.slug);
+    });')
+  [[ -n $slug ]] || { echo 'Home Pi is not installed. Install it from the app store first.' >&2; exit 1; }
+  haos ssh "ha apps logs -f $slug"
+}
+
+case $1 in
+  start) start ;;
+  reset) reset ;;
+  logs) logs ;;
+  *) haos "$@" ;;
+esac

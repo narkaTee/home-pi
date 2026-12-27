@@ -9,10 +9,13 @@ DIR=${HAOS_DIR:-"$ROOT/.local/haos"}
 mkdir -p "$DIR"
 DIR=$(cd "$DIR" && pwd)
 chmod 700 "$DIR"
+# dev/haos-clean uses another VM's prepared image, SSH key and API token.
+BASE_DIR=${HAOS_BASE_DIR:-"$DIR"}
 
 PORT=${HAOS_WEB_PORT:-18123}
 SSH_PORT=${HAOS_SSH_PORT:-22222}
-ROAM_PORT=18799
+# An empty value disables the forward.
+ROAM_PORT=${HAOS_ROAM_PORT-18799}
 CPUS=${HAOS_CPUS:-2}
 MEMORY=${HAOS_MEMORY:-4096}
 FIRMWARE=${HAOS_FIRMWARE:-/usr/share/ovmf/OVMF.fd}
@@ -21,7 +24,7 @@ REMOTE_APP_DATA=${HAOS_APP_DATA_DIR:-/mnt/data/supervisor/apps/data/local_home_p
 CONFIG_DIR=${HOME_PI_CONFIG_DIR:-"$ROOT/.local/configs"}
 
 SSH_OPTS=(
-  -i "$DIR/id_ed25519" -p "$SSH_PORT" -o IdentitiesOnly=yes -o BatchMode=yes
+  -i "$BASE_DIR/id_ed25519" -p "$SSH_PORT" -o IdentitiesOnly=yes -o BatchMode=yes
   -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
   -o GlobalKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=3
 )
@@ -95,13 +98,13 @@ start_vm() {
     disk="$DIR/prepared.qcow2"
     extra=(-drive "file=$DIR/config.img,format=raw,if=virtio,readonly=on")
   else
-    [[ -f "$DIR/frozen" ]] || { echo 'Run setup first.' >&2; exit 1; }
+    [[ -f "$BASE_DIR/frozen" ]] || { echo 'Run setup first.' >&2; exit 1; }
     disk="$DIR/working.qcow2"
   fi
 
   [[ -f "$disk" ]] || { echo "Missing disk: $disk" >&2; exit 1; }
   netdev="user,id=net0,hostfwd=tcp:127.0.0.1:$PORT-:80,hostfwd=tcp:127.0.0.1:$SSH_PORT-:22222"
-  if [[ $mode == working ]]; then
+  if [[ $mode == working && -n $ROAM_PORT ]]; then
     netdev+=",hostfwd=tcp:127.0.0.1:$ROAM_PORT-:$ROAM_PORT"
   fi
   qemu-system-x86_64 -machine pc,accel=kvm -cpu host -smp "$CPUS" -m "$MEMORY" \
