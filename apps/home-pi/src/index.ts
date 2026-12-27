@@ -4,6 +4,7 @@ import {
 	createPiServices,
 	createServer,
 	DirectoryConfigStore,
+	ServerEnvironment,
 } from "@home-pi/pi-server";
 import { createAccess } from "./access.js";
 import { registerFrontend } from "./frontend.js";
@@ -38,12 +39,15 @@ const store = new DirectoryConfigStore(
 );
 
 await store.init();
+const environment = new ServerEnvironment(store.dir);
+await environment.apply();
 
 const services = createPiServices(store, {
 	localPackageRoot: process.env.PI_PACKAGE_LOCAL_ROOT,
 });
 const app = await createServer({
 	store,
+	environment,
 	...services,
 	access: createAccess(
 		standalone,

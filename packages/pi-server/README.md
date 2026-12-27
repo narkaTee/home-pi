@@ -10,6 +10,7 @@ A profile is a normal Pi agent directory paired with a workspace. You can manage
 
 ```text
 <data>/
+  environment.json            # Server-wide environment variables, if configured
   shared/
     auth.json                 # Pi credentials, if using stored credentials
     models.json               # Optional custom providers and models
@@ -27,6 +28,8 @@ A profile is a normal Pi agent directory paired with a workspace. You can manage
 ```
 
 Put Pi credentials in `shared/auth.json` or configure the provider's environment variable. For each model default, the server checks project settings first, then profile settings, then `shared/settings.json`. Only `defaultProvider` and `defaultModel` are read from shared settings. If none are configured, Pi selects a chat model automatically. See [pi-runtime configuration](../pi-runtime/README.md#configure-the-profiles) for examples.
+
+The standalone server and Home Pi app provide **Settings > Server** for server-wide environment variables. Saved values are stored in `environment.json` with owner-only permissions and are not returned by the API. Changes immediately update the process environment and override inherited values and the Home Pi Brave add-on option. Deleting a variable restores its value from before the override, or removes it if there was none. The fallback is captured in memory for each process, including at startup. All profiles and extensions can access these variables and should not modify variables managed in settings. Extensions that cache values may not pick up changes immediately. Server configuration read at startup still requires a restart.
 
 New profiles start with `"defaultTools": []` and no profile extensions. Pi can load project settings, extensions, and applicable `AGENTS.md` files from its workspace. Extensions run with the server's permissions. A separate workspace is not a sandbox. Configuration changes apply to new sessions.
 

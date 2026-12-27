@@ -4,6 +4,7 @@ import {
 	createPiServices,
 	createServer,
 	DirectoryConfigStore,
+	ServerEnvironment,
 } from "@home-pi/pi-server";
 
 export async function createStandaloneServer({
@@ -17,8 +18,11 @@ export async function createStandaloneServer({
 }) {
 	const store = new DirectoryConfigStore(dataDir);
 	await store.init();
+	const environment = new ServerEnvironment(store.dir);
+	await environment.apply();
 	const app = await createServer({
 		store,
+		environment,
 		...createPiServices(store, { localPackageRoot }),
 		access: {
 			allowRequest: () => true,

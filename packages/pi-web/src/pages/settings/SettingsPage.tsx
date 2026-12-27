@@ -4,6 +4,7 @@ import { useAppContext } from "../../app-context";
 import ProfileEditor from "./components/ProfileEditor";
 import ProfileList from "./components/ProfileList";
 import ProfilePackages from "./components/ProfilePackages";
+import ServerEnvironment from "./components/ServerEnvironment";
 import SharedSettings, {
 	createSharedSettings,
 } from "./components/SharedSettings";
@@ -16,9 +17,9 @@ export default function SettingsPage() {
 	const { profiles, access } = context;
 	const profile = createProfileEditor(context);
 	const shared = createSharedSettings();
-	const [section, setSection] = createSignal<"profiles" | "providers">(
-		"profiles",
-	);
+	const [section, setSection] = createSignal<
+		"profiles" | "providers" | "server"
+	>("profiles");
 	const [profileView, setProfileView] = createSignal<
 		"configuration" | "packages"
 	>("configuration");
@@ -86,7 +87,45 @@ export default function SettingsPage() {
 					>
 						Providers
 					</button>
+					<button
+						type="button"
+						aria-pressed={section() === "server" ? "true" : "false"}
+						aria-controls="settings-server"
+						onClick={() => setSection("server")}
+					>
+						Server
+					</button>
 				</fieldset>
+				<div id="settings-server" hidden={section() !== "server"}>
+					<Show when={section() === "server"}>
+						<div class={styles.panelStack}>
+							<section class="panel" aria-labelledby="server-heading">
+								<header class="panel-heading">
+									<div>
+										<p class={styles.eyebrow}>Shared across profiles</p>
+										<h2 id="server-heading">Server</h2>
+										<p class="muted">
+											Manage settings for the running Pi server.
+										</p>
+									</div>
+								</header>
+								<fieldset
+									class={[tabs.viewTabs, tabs.panelTabs]}
+									aria-label="Server views"
+								>
+									<button
+										type="button"
+										aria-pressed="true"
+										aria-controls="server-environment"
+									>
+										Environment
+									</button>
+								</fieldset>
+							</section>
+							<ServerEnvironment />
+						</div>
+					</Show>
+				</div>
 				<div
 					class="split-layout"
 					id="settings-profiles"
@@ -101,7 +140,7 @@ export default function SettingsPage() {
 					/>
 					<Show when={profile.id()} keyed>
 						{(id) => (
-							<div class={styles.profileContent}>
+							<div class={styles.panelStack}>
 								<header class="panel">
 									<div class="panel-heading">
 										<div>

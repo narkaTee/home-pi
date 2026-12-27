@@ -1,6 +1,10 @@
 import Fastify from "fastify";
 import type { AccessPolicy } from "./access-policy.js";
 import type { ConfigStore } from "./config-store/index.js";
+import {
+	registerEnvironmentRoutes,
+	type ServerEnvironment,
+} from "./environment.js";
 import { registerFileRoutes } from "./routes-files.js";
 import {
 	type PackageRoutesService,
@@ -26,6 +30,7 @@ export {
 	type ProfileSettings,
 	SettingsConflict,
 } from "./config-store/index.js";
+export { ServerEnvironment } from "./environment.js";
 export { createPiServices } from "./services.js";
 export { closeOnSignals } from "./shutdown.js";
 
@@ -37,9 +42,11 @@ export async function createServer({
 	profiles,
 	packages,
 	sessions,
+	environment,
 }: {
 	store: ConfigStore;
 	access: AccessPolicy;
+	environment?: ServerEnvironment;
 	profiles?: ProfileRoutesService;
 	packages?: PackageRoutesService;
 	sessions?: SessionSocketService & Pick<SessionService, "close">;
@@ -72,6 +79,7 @@ export async function createServer({
 	if (profiles) registerProfileRoutes(app, { profiles, access });
 	if (profiles || packages) registerPackageRoutes(app, { packages, access });
 	registerFileRoutes(app, { store, access });
+	if (environment) registerEnvironmentRoutes(app, environment, access);
 
 	return app;
 }

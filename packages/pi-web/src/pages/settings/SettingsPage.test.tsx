@@ -6,6 +6,23 @@ import { cleanUpWebTests, renderApp } from "../../test-utils/render-app";
 
 cleanUpWebTests();
 
+test("opens Server settings with Environment selected in its submenu", async () => {
+	renderApp("#/settings", {
+		respond: (path) => {
+			if (path === "api/environment") return reply({ names: [] });
+		},
+	});
+	fireEvent.click(await screen.findByRole("button", { name: "Server" }));
+	const header = within(await screen.findByRole("region", { name: "Server" }));
+	expect(header.getByRole("heading", { name: "Server" })).toBeVisible();
+	const tab = within(
+		header.getByRole("group", { name: "Server views" }),
+	).getByRole("button", { name: "Environment", pressed: true });
+	const panel = screen.getByRole("region", { name: "Environment" });
+	expect(tab).toHaveAttribute("aria-controls", panel.id);
+	expect(await within(panel).findByText("No variables saved.")).toBeVisible();
+});
+
 test("retains unsaved profile edits when switching is cancelled", async () => {
 	const { fetch } = renderApp("#/settings");
 	const name = (await screen.findByLabelText("Name")) as HTMLInputElement;
