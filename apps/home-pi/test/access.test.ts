@@ -16,7 +16,7 @@ function coreRequest(url: string, origin?: string) {
 }
 
 test("trusted Core clients can upgrade the session socket but cannot read profiles", async () => {
-	const access = createAccess(false);
+	const access = createAccess();
 	assert.equal(
 		await access.authorizeWebSocket(coreRequest("/api/sessions/ws")),
 		true,
@@ -41,7 +41,7 @@ test.for([
 ] as const)(
 	"trusted Core socket: $operation allowed=$allowed",
 	async ({ operation, allowed }) => {
-		const access = createAccess(false);
+		const access = createAccess();
 		assert.equal(
 			await access.authorize(coreRequest("/api/sessions/ws"), operation),
 			allowed,
@@ -57,29 +57,43 @@ test.for([
 		allowed: true,
 	},
 	{
-		scenario: "administrator on an allowed origin",
-		origin: "https://ha.example",
+		scenario: "administrator on the same HTTPS origin",
+		origin: "https://ha.local:8123",
+		forwardedProto: "https",
 		user: "admin",
 		allowed: true,
 	},
 	{
-		scenario: "unlisted origin",
+		scenario: "different origin",
 		origin: "https://elsewhere.example",
+		forwardedProto: "https",
+		user: "admin",
+		allowed: false,
+	},
+	{
+		scenario: "different scheme",
+		origin: "http://ha.local:8123",
+		forwardedProto: "https",
 		user: "admin",
 		allowed: false,
 	},
 	{ scenario: "missing origin", user: "admin", allowed: false },
 	{
 		scenario: "non-administrator",
-		origin: "https://ha.example",
+		origin: "http://ha.local:8123",
 		user: "non-admin",
 		groups: "system-users",
 		allowed: false,
 	},
-	{ scenario: "missing user ID", origin: "https://ha.example", allowed: false },
+	{
+		scenario: "missing user ID",
+		origin: "http://ha.local:8123",
+		allowed: false,
+	},
 	{
 		scenario: "non-Supervisor peer",
-		origin: "https://ha.example",
+		origin: "https://ha.local:8123",
+		forwardedProto: "https",
 		user: "admin",
 		address: "127.0.0.1",
 		allowed: false,
@@ -88,17 +102,19 @@ test.for([
 	"HA socket upgrade: $scenario allowed=$allowed",
 	async ({
 		origin,
+		forwardedProto,
 		user,
 		groups = "system-users,system-admin",
 		address = supervisorAddress,
 		allowed,
 	}) => {
-		const access = createAccess(false, ["https://ha.example"]);
+		const access = createAccess();
 		const request = {
 			url: "/api/sessions/ws",
 			headers: {
 				host: "ha.local:8123",
 				origin,
+				"x-forwarded-proto": forwardedProto,
 				"x-remote-user-id": user,
 				"x-remote-user-groups": groups,
 			},
@@ -136,7 +152,7 @@ test.for([
 ])(
 	"lending Assist tools: $scenario allowed=$allowed",
 	({ authorization, address = coreAddress, origin, allowed }) => {
-		const access = createAccess(false, [], "bridge-token");
+		const access = createAccess("bridge-token");
 		const request = {
 			url: "/api/sessions/ws",
 			headers: { authorization, origin },

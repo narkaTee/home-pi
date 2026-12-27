@@ -22,10 +22,11 @@ RUN npm ci --omit=dev --workspace=@home-pi/pi-runtime \
     && rm -f node_modules/.package-lock.json
 
 FROM node:26-trixie-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git openssh-client \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git gosu openssh-client \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /opt/home-pi/app
 ENV NODE_ENV=production
 COPY --from=production-deps /workspace/node_modules/ ./node_modules/
 COPY --from=build /workspace/apps/home-pi/dist/bundle/ ./
-CMD ["node", "server.mjs"]
+COPY --chmod=755 apps/home-pi/run.sh /usr/local/bin/home-pi
+CMD ["/usr/local/bin/home-pi"]

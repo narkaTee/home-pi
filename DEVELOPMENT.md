@@ -38,18 +38,11 @@ Home Assistant components:
 
 ### Home Pi
 
-To run the app locally without a Supervisor, run these commands from the repository root:
-
-```sh
-npm ci
-npm run build
-cd apps/home-pi
-HOME_PI_STANDALONE=1 npm run dev
-```
-
-Open `http://127.0.0.1:8099/`. To exercise Ingress and the integration, use the [HAOS development VM](dev/README.md#haos-development-vm).
+Use the [HAOS development VM](dev/README.md#haos-development-vm) to exercise Ingress and the integration. For local work without Supervisor, use the [standalone development helper](dev/README.md#standalone-container) instead.
 
 To build the image from the repository root, run `podman build -f apps/home-pi/Dockerfile -t home-pi:local .`. The app serves the bundled server and frontend. The Pi SDK stays external and is installed through `@home-pi/pi-runtime` using the root lockfile.
+
+The Home Assistant app uses `/data/agent` and port `8099`. The container prepares that directory at startup, then runs Node as the image's unprivileged `node` user. The startup script does not change ownership outside the app's data directory.
 
 ### Home Pi Roam
 

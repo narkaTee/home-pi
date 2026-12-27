@@ -3,8 +3,9 @@
 set -eu
 umask 077
 
-bundle=${1:?Usage: sync-config BUNDLE DESTINATION}
-data_dir=${2:?Usage: sync-config BUNDLE DESTINATION}
+bundle=${1:?Usage: sync-config BUNDLE DESTINATION [OWNER]}
+data_dir=${2:?Usage: sync-config BUNDLE DESTINATION [OWNER]}
+owner=${3:-}
 
 fail() {
   printf '%s\n' "$*" >&2
@@ -30,6 +31,9 @@ copy_file() (
   else
     chmod 600 "$temp"
   fi
+  if [ -n "$owner" ]; then
+    chown "$owner" "$temp"
+  fi
   mv -f "$temp" "$dest"
 )
 
@@ -37,7 +41,12 @@ copy_tree() (
   src=$1 dest=$2
   [ ! -L "$src" ] && [ -d "$src" ] || fail "Not a regular bundle directory: $src"
   [ ! -L "$dest" ] || fail "Cannot sync through a symbolic link: $dest"
-  mkdir -p "$dest"
+  if [ ! -d "$dest" ]; then
+    mkdir "$dest"
+    if [ -n "$owner" ]; then
+      chown "$owner" "$dest"
+    fi
+  fi
   for entry in "$src"/* "$src"/.[!.]* "$src"/..?*; do
     [ -e "$entry" ] || [ -L "$entry" ] || continue
     if [ -d "$entry" ]; then

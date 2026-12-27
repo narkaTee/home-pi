@@ -4,6 +4,7 @@ set -euo pipefail
 image=${1:?Usage: bash scripts/smoke-home-pi-image IMAGE}
 engine=${CONTAINER_ENGINE:-podman}
 container=
+network=
 volume=$("$engine" volume create)
 
 cleanup() {
@@ -15,11 +16,16 @@ cleanup() {
     "$engine" rm -f "$container" >/dev/null || true
   fi
   "$engine" volume rm "$volume" >/dev/null || true
+  if [[ -n $network ]]; then
+    "$engine" network rm "$network" >/dev/null || true
+  fi
 }
 trap cleanup EXIT
 
+# Use a private test network with the addresses expected by HAOS Ingress.
+network=$("$engine" network create --internal --subnet 172.30.32.0/29 --gateway 172.30.32.6 "home-pi-smoke-$$")
 start() {
-  container=$("$engine" run --detach --network none --volume "$volume:/data" "$@" "$image")
+  container=$("$engine" run --detach --network "$network" --ip 172.30.32.3 --volume "$volume:/data" "$@" "$image")
 }
 
 wait_for_http() {
@@ -52,13 +58,18 @@ stop() {
 }
 
 # In HA mode a request from outside Supervisor must be denied.
-start
+start --env SUPERVISOR_TOKEN=unused-smoke-token
 wait_for_http 403
-"$engine" exec "$container" node -e '
+"$engine" exec --user node "$container" node -e '
   const assert = require("node:assert/strict");
   const { readFileSync, writeFileSync } = require("node:fs");
+  const uid = process.getuid();
+  assert.notEqual(uid, 0);
+  const runningUid = readFileSync("/proc/1/status", "utf8").match(/^Uid:\s+(\d+)\s+(\d+)/m);
+  assert.deepEqual(runningUid?.slice(1), [String(uid), String(uid)]);
+  assert.ok(!readFileSync("/proc/1/environ", "utf8").includes("SUPERVISOR_TOKEN="));
   for (const id of ["conversation", "ai-task"]) {
-    const file = `/data/agent/profiles/${id}/profile.json`;
+    const file = "/data/agent/profiles/" + id + "/profile.json";
     const profile = JSON.parse(readFileSync(file, "utf8"));
     assert.equal(profile.id, id);
     if (id === "conversation") {
@@ -69,22 +80,60 @@ wait_for_http 403
 '
 stop
 
-# Standalone mode lets us fetch the same baked frontend without a Supervisor.
-start --env HOME_PI_STANDALONE=1 --env HOME_PI_AGENT_DIR=/data/agent
-wait_for_http 200
-"$engine" exec "$container" node --input-type=module -e '
+# Simulate a backup or upgrade from the old root-owned app.
+"$engine" run --rm --network none --volume "$volume:/data" --entrypoint node "$image" -e '
+  const { chownSync, chmodSync, symlinkSync, writeFileSync } = require("node:fs");
+  const data = "/data/agent";
+  const profile = data + "/profiles/conversation/profile.json";
+  chownSync(profile, 0, 0);
+  chmodSync(profile, 0o600);
+  chownSync(data, 0, 0);
+  chmodSync(data, 0o700);
+  writeFileSync("/data/options.json", JSON.stringify({ assist_bridge_token: "smoke-bridge-token" }), { mode: 0o600 });
+  writeFileSync("/data/untouched", "", { mode: 0o600 });
+  symlinkSync("/data/untouched", data + "/outside-link");
+'
+start
+wait_for_http 403
+"$engine" exec --user node "$container" node -e '
+  const assert = require("node:assert/strict");
+  const { readFileSync, statSync } = require("node:fs");
+  const data = "/data/agent";
+  assert.equal(statSync(data).uid, process.getuid());
+  assert.equal(JSON.parse(readFileSync(data + "/profiles/conversation/profile.json")).name, "Smoke test profile");
+  assert.throws(() => readFileSync("/data/options.json"), { code: "EACCES" });
+  assert.throws(() => readFileSync(data + "/outside-link"), { code: "EACCES" });
+'
+# Check that the normal Core connection still accepts the configured token.
+"$engine" run --rm --network "$network" --ip 172.30.32.1 --entrypoint node "$image" --input-type=module -e '
   import assert from "node:assert/strict";
-  import { readFile } from "node:fs/promises";
-  const profile = JSON.parse(await readFile("/data/agent/profiles/conversation/profile.json", "utf8"));
-  assert.equal(profile.name, "Smoke test profile");
+  const probe = await fetch("http://172.30.32.3:8099/api/connection", {
+    headers: { authorization: "Bearer smoke-bridge-token" },
+    signal: AbortSignal.timeout(5000),
+  });
+  assert.equal(probe.status, 204);
+  assert.equal(probe.headers.get("x-home-pi-assist-bridge"), "verified");
+'
 
-  const origin = "http://127.0.0.1:8099/";
-  const page = await fetch(origin, { signal: AbortSignal.timeout(5000) });
+# Exercise the packaged frontend through the same trust boundary as Supervisor.
+"$engine" run --rm --network "$network" --ip 172.30.32.2 --entrypoint node "$image" --input-type=module -e '
+  import assert from "node:assert/strict";
+
+  const origin = "http://172.30.32.3:8099/";
+  const request = (url, groups) =>
+    fetch(url, {
+      headers: { "x-remote-user-id": "smoke-test-user", "x-remote-user-groups": groups },
+      signal: AbortSignal.timeout(5000),
+    });
+  const denied = await request(origin, "system-users");
+  assert.equal(denied.status, 403);
+  const page = await request(origin, "system-admin");
+  assert.equal(page.status, 200);
   assert.match(page.headers.get("content-type"), /^text\/html\b/);
   const html = await page.text();
   const script = html.match(/<script[^>]+src="([^"]+\.js)"/);
   assert.ok(script, "Expected a bundled JavaScript asset in the frontend");
-  const asset = await fetch(new URL(script[1], origin), { signal: AbortSignal.timeout(5000) });
+  const asset = await request(new URL(script[1], origin), "system-admin");
   assert.equal(asset.status, 200);
   assert.match(asset.headers.get("content-type"), /javascript/);
 '

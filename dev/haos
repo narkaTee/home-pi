@@ -226,7 +226,8 @@ sync_config() (
       stage=\$(mktemp -d \"\$target/.config.XXXXXX\")
       trap 'rm -rf \"\$stage\"' EXIT
       tar -xf - -C \"\$stage\"
-      sh \"\$stage/sync-config\" \"\$stage/config\" \"\$target\""
+      owner=\$(stat -c '%u:%g' \"\$target\")
+      sh \"\$stage/sync-config\" \"\$stage/config\" \"\$target\" \"\$owner\""
 )
 
 # These records live with VM data, outside of the staged source trees.

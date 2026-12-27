@@ -14,30 +14,32 @@ import { registerFrontend } from "../src/frontend.js";
 
 const frontendHtml = "<!doctype html><title>Home Pi test frontend</title>";
 
-const local = {
-	host: "localhost:8099",
-	origin: "http://localhost:8099",
+const ingressAdmin = {
+	"x-remote-user-id": "admin",
+	"x-remote-user-groups": "system-admin",
+};
+const adminRequest = {
+	remoteAddress: "172.30.32.2",
+	headers: ingressAdmin,
 };
 
-const test = base
-	.extend("standalone", false)
-	.extend("app", async ({ tempDir, standalone }, { onCleanup }) => {
-		const store = new DirectoryConfigStore(join(tempDir, "data"));
-		await store.init();
-		const publicDir = join(tempDir, "public");
-		await mkdir(publicDir);
-		await writeFile(join(publicDir, "index.html"), frontendHtml);
-		const app = await createServer({
-			store,
-			...createPiServices(store),
-			access: createAccess(standalone, [], "bridge-token"),
-		});
-		onCleanup(() => app.close());
-		await registerFrontend(app, publicDir);
-		return app;
+const test = base.extend("app", async ({ tempDir }, { onCleanup }) => {
+	const store = new DirectoryConfigStore(join(tempDir, "data"));
+	await store.init();
+	const publicDir = join(tempDir, "public");
+	await mkdir(publicDir);
+	await writeFile(join(publicDir, "index.html"), frontendHtml);
+	const app = await createServer({
+		store,
+		...createPiServices(store),
+		access: createAccess("bridge-token"),
 	});
+	onCleanup(() => app.close());
+	await registerFrontend(app, publicDir);
+	return app;
+});
 
-describe("Home Assistant mode", () => {
+describe("Home Assistant access", () => {
 	test.for([
 		{ status: 204 },
 		{ status: 204, authorization: "Bearer bridge-token" },
@@ -157,71 +159,46 @@ describe("Home Assistant mode", () => {
 	);
 });
 
-describe("standalone mode", () => {
-	const localTest = test.extend("standalone", true);
-
-	localTest("local editor allows same-origin requests", async ({ app }) => {
-		const response = await app.inject({ url: "/api/editor", headers: local });
-		assert.equal(response.statusCode, 200);
+describe("Configuration via admin Ingress", () => {
+	test("administrators can save and read an allowed configuration file", async ({
+		app,
+	}) => {
+		const snapshot = await app.inject({
+			url: "/api/files/settings.json",
+			...adminRequest,
+		});
+		const saved = await app.inject({
+			method: "PUT",
+			url: "/api/files/settings.json",
+			...adminRequest,
+			headers: { ...adminRequest.headers, "if-match": snapshot.headers.etag },
+			payload: { defaultModel: "example" },
+		});
+		assert.equal(saved.statusCode, 200);
+		const read = await app.inject({
+			url: "/api/files/settings.json",
+			...adminRequest,
+		});
+		assert.equal(read.json().defaultModel, "example");
 	});
 
-	localTest(
-		"local editor denies requests from a different origin",
-		async ({ app }) => {
-			const response = await app.inject({
-				url: "/api/editor",
-				headers: { ...local, origin: "http://evil" },
-			});
-			assert.equal(response.statusCode, 403);
-		},
-	);
-
-	localTest(
-		"authorized local clients can save and read an allowed configuration file",
-		async ({ app }) => {
-			const snapshot = await app.inject({
-				url: "/api/files/settings.json",
-				headers: local,
-			});
-			const saved = await app.inject({
-				method: "PUT",
-				url: "/api/files/settings.json",
-				headers: { ...local, "if-match": snapshot.headers.etag },
-				payload: { defaultModel: "example" },
-			});
-			assert.equal(saved.statusCode, 200);
-			const read = await app.inject({
-				url: "/api/files/settings.json",
-				headers: local,
-			});
-			assert.equal(read.json().defaultModel, "example");
-		},
-	);
-
-	localTest("configuration writes reject JSON arrays", async ({ app }) => {
+	test("configuration writes reject JSON arrays", async ({ app }) => {
 		const response = await app.inject({
 			method: "PUT",
 			url: "/api/files/auth.json",
-			headers: local,
+			...adminRequest,
 			payload: [],
 		});
 		assert.equal(response.statusCode, 400);
 	});
 
-	localTest(
-		"configuration reads reject files outside the allowlist",
-		async ({ app }) => {
-			const response = await app.inject({
-				url: "/api/files/other.json",
-				headers: local,
-			});
-			assert.equal(response.statusCode, 404);
-		},
-	);
-
-	localTest("local server serves the frontend root", async ({ app }) => {
-		const response = await app.inject("/");
-		assert.equal(response.statusCode, 200);
-		assert.equal(response.body, frontendHtml);
+	test("configuration reads reject files outside the allowlist", async ({
+		app,
+	}) => {
+		const response = await app.inject({
+			url: "/api/files/other.json",
+			...adminRequest,
+		});
+		assert.equal(response.statusCode, 404);
 	});
 });

@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { closeSync, readFileSync } from "node:fs";
 import {
 	closeOnSignals,
 	createPiServices,
@@ -9,53 +9,39 @@ import {
 import { createAccess } from "./access.js";
 import { registerFrontend } from "./frontend.js";
 
-const standalone = process.env.HOME_PI_STANDALONE === "1";
 let bridgeToken: string | undefined;
-if (!standalone) {
+if (process.argv[2] === "--read-app-options") {
+	// The root entrypoint opens Supervisor's options before dropping privileges.
 	try {
-		const options = JSON.parse(await readFile("/data/options.json", "utf8"));
+		const options = JSON.parse(readFileSync(3, "utf8"));
 		const token = options?.assist_bridge_token;
 		if (typeof token === "string" && token.trim()) bridgeToken = token.trim();
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-			// Parse errors can contain part of the options file, including secrets.
-			console.warn("Unable to read Home Assistant add-on options.");
-		}
+	} catch {
+		// Parse errors can contain part of the options file, including secrets.
+		console.warn("Unable to read Home Assistant app options.");
+	} finally {
+		closeSync(3);
 	}
 }
-const store = new DirectoryConfigStore(
-	process.env.HOME_PI_AGENT_DIR || (standalone ? "./data" : "/data/agent"),
-	[
-		{ id: "conversation", name: "Conversation" },
-		{ id: "ai-task", name: "AI Task" },
-	],
-);
+
+const store = new DirectoryConfigStore("/data/agent", [
+	{ id: "conversation", name: "Conversation" },
+	{ id: "ai-task", name: "AI Task" },
+]);
 
 await store.init();
 const environment = new ServerEnvironment(store.dir);
 await environment.apply();
 
-const services = createPiServices(store, {
-	localPackageRoot: process.env.PI_PACKAGE_LOCAL_ROOT,
-});
-const app = await createServer({
-	store,
-	environment,
-	...services,
-	access: createAccess(
-		standalone,
-		process.env.HOME_PI_WS_ORIGINS?.split(",")
-			.map((origin) => origin.trim())
-			.filter(Boolean),
-		bridgeToken,
-	),
-});
+const services = createPiServices(store);
+const access = createAccess(bridgeToken);
+const app = await createServer({ store, environment, ...services, access });
 await registerFrontend(app);
 
 closeOnSignals(app);
 await app.listen({
-	port: Number(process.env.PORT || 8099),
-	host: standalone ? "127.0.0.1" : "0.0.0.0",
+	port: 8099,
+	host: "0.0.0.0",
 });
 
 console.log("home-pi started");
