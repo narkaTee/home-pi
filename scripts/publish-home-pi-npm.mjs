@@ -8,6 +8,9 @@ import { pathToFileURL } from "node:url";
 import { npmPackageNames, npmWorkspaces } from "./home-pi-npm-packages.mjs";
 
 const registry = "https://registry.npmjs.org/";
+const visibilityTimeout = 5 * 60_000;
+const transientRegistryError =
+	/^(?:E408|E429|E5\d\d|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|FETCH_ERROR)$/;
 
 function runNpm(args, { publish = false } = {}) {
 	const result = spawnSync(
@@ -29,6 +32,8 @@ function registryIntegrity(npm, spec) {
 		"dist.integrity",
 		"--json",
 		"--prefer-online",
+		"--fetch-retries=0",
+		"--fetch-timeout=10000",
 	]);
 	let response;
 	try {
@@ -37,15 +42,21 @@ function registryIntegrity(npm, spec) {
 		// A transport or CLI error is not evidence that the version is missing.
 	}
 	if (result.status !== 0) {
-		if (response?.error?.code === "E404") return undefined;
-		throw new Error(`${spec}: npm view failed. ${result.stderr?.trim() ?? ""}`);
+		const code = response?.error?.code;
+		if (code === "E404") return { state: "missing", reason: "not visible" };
+		if (transientRegistryError.test(code ?? "")) {
+			return { state: "transient", reason: `npm view returned ${code}` };
+		}
+		throw new Error(
+			`${spec}: npm view failed${code ? ` (${code})` : ""}. ${result.stderr?.trim() ?? ""}`,
+		);
 	}
 	assert.match(
 		response ?? "",
 		/^sha512-[A-Za-z0-9+/]+={0,2}$/,
 		`${spec}: missing or invalid registry integrity`,
 	);
-	return response;
+	return { state: "visible", integrity: response };
 }
 
 function verifyIntegrity(spec, expected, actual) {
@@ -59,7 +70,12 @@ function verifyIntegrity(spec, expected, actual) {
 export async function publishHomePiNpm(
 	version,
 	directory,
-	{ npm = runNpm, wait = setTimeout } = {},
+	{
+		npm = runNpm,
+		wait = setTimeout,
+		now = () => performance.now(),
+		timeoutMs = visibilityTimeout,
+	} = {},
 ) {
 	assert.match(
 		version ?? "",
@@ -86,13 +102,19 @@ export async function publishHomePiNpm(
 
 	// Preflight all packages before publishing any, so a known conflict cannot leave half a release.
 	const pending = artifacts.filter(({ spec, integrity }) => {
-		const actual = registryIntegrity(npm, spec);
-		if (actual === undefined) return true;
-		verifyIntegrity(spec, integrity, actual);
+		const lookup = registryIntegrity(npm, spec);
+		if (lookup.state === "missing") return true;
+		if (lookup.state === "transient") {
+			throw new Error(
+				`${spec}: cannot determine whether it is already published (${lookup.reason}).`,
+			);
+		}
+		verifyIntegrity(spec, integrity, lookup.integrity);
 		console.log(`${spec} is already published with matching integrity.`);
 		return false;
 	});
-	for (const { spec, file, integrity } of pending) {
+	// npm accepts the tarballs without resolving their dependencies. Submit the full batch before polling.
+	for (const { spec, file } of pending) {
 		const result = npm(
 			[
 				"publish",
@@ -106,16 +128,34 @@ export async function publishHomePiNpm(
 			{ publish: true },
 		);
 		if (result.status !== 0) throw new Error(`${spec}: npm publish failed.`);
+		console.log(`npm accepted ${spec}; waiting for the public registry.`);
+	}
 
-		// The public registry may take a moment to serve a newly published version.
-		let actual;
-		for (let attempt = 0; attempt < 6; attempt++) {
-			actual = registryIntegrity(npm, spec);
-			if (actual !== undefined) break;
-			if (attempt < 5) await wait(5000);
+	let unverified = pending;
+	const deadline = now() + timeoutMs;
+	let interval = 5000;
+	while (unverified.length) {
+		const waiting = [];
+		unverified = unverified.filter(({ spec, integrity }) => {
+			const lookup = registryIntegrity(npm, spec);
+			if (lookup.state !== "visible") {
+				waiting.push(`${spec} (${lookup.reason})`);
+				return true;
+			}
+			verifyIntegrity(spec, integrity, lookup.integrity);
+			console.log(`${spec} published and verified.`);
+			return false;
+		});
+		if (!unverified.length) break;
+		const remaining = deadline - now();
+		if (remaining <= 0) {
+			throw new Error(
+				`Timed out waiting for npm registry verification after ${Math.round(timeoutMs / 1000)}s: ${waiting.join(", ")}. Re-run failed jobs once the versions are visible.`,
+			);
 		}
-		verifyIntegrity(spec, integrity, actual);
-		console.log(`${spec} published and verified.`);
+		console.log(`Waiting for npm registry verification: ${waiting.join(", ")}`);
+		await wait(Math.min(interval, remaining));
+		interval = Math.min(interval * 2, 20_000);
 	}
 }
 
