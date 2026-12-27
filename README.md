@@ -2,7 +2,7 @@
 
 We have pi at home!
 
-[home-pi-roam](apps/home-pi-roam/) is a separate experimental Home Assistant app for testing Pi Roam and bundled plugins. It does not yet provide conversation or AI Task entities. The configuration below applies to the original home-pi app.
+[home-pi-roam](apps/home-pi-roam/) is a separate experimental Home Assistant app for testing Pi Roam and bundled plugins. The Home Pi integration can connect to it for conversation agents only. The configuration below applies to the original home-pi app.
 
 ## Configuration
 
