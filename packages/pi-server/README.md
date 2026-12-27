@@ -2,6 +2,34 @@
 
 `@home-pi/pi-server` manages profiles and packages over HTTP and runs Pi sessions over WebSocket. It owns session lifecycle and coordinates profile operations. [pi-runtime](../pi-runtime/README.md) creates and configures the native Pi sessions. The server does not mount frontend assets. The [standalone app](../../apps/pi-server/src/index.ts) shows how a caller can mount the built frontend on the returned Fastify instance.
 
+## Configure profiles
+
+A profile is a normal Pi agent directory paired with a workspace. You can manage native Pi files such as `settings.json`, `SYSTEM.md`, `extensions/`, and workspace `.pi/` configuration with an editor or configuration management tool. You don't need the server API or web UI to edit those files. The server manages the profile's ID and name in `profile.json`.
+
+`store.init()` creates the `default` profile when the app does not supply a list. Pass an array of `{ id, name }` profiles as the second `DirectoryConfigStore` constructor argument to seed a different set. Existing profiles are not overwritten. Each profile gets a private workspace and its own session history:
+
+```text
+<data>/
+  shared/
+    auth.json                 # Pi credentials, if using stored credentials
+    models.json               # Optional custom providers and models
+    settings.json             # Optional shared model defaults
+  profiles/
+    <id>/
+      profile.json            # Server-managed profile ID and name
+      settings.json           # Native Pi settings
+      SYSTEM.md               # Optional profile prompt
+      extensions/             # Optional profile extensions
+      workspace/              # Pi's working directory
+        .pi/                  # Optional project settings and extensions
+      sessions/               # Pi's saved session history
+      files/<sessionId>/      # Optional files owned by a session
+```
+
+Put Pi credentials in `shared/auth.json` or configure the provider's environment variable. For each model default, the server checks project settings first, then profile settings, then `shared/settings.json`. Only `defaultProvider` and `defaultModel` are read from shared settings. If none are configured, Pi selects a chat model automatically. See [pi-runtime configuration](../pi-runtime/README.md#configure-the-profiles) for examples.
+
+New profiles start with `"defaultTools": []` and no profile extensions. Pi can load project settings, extensions, and applicable `AGENTS.md` files from its workspace. Extensions run with the server's permissions. A separate workspace is not a sandbox. Configuration changes apply to new sessions.
+
 ## Start a server
 
 ```ts
@@ -32,30 +60,6 @@ const app = await createServer({
 closeOnSignals(app);
 await app.listen({ host: "127.0.0.1", port: 8099 });
 ```
-
-## Configure profiles
-
-A profile is a normal Pi agent directory paired with a workspace. You can manage native Pi files such as `settings.json`, `SYSTEM.md`, `extensions/`, and workspace `.pi/` configuration with an editor or configuration management tool. You don't need the server API or web UI to edit those files. The server manages the profile's ID and name in `profile.json`.
-
-`store.init()` creates the `default` profile when the app does not supply a list. Pass an array of `{ id, name }` profiles as the second `DirectoryConfigStore` constructor argument to seed a different set. Existing profiles are not overwritten. Each profile gets a private workspace and its own session history:
-
-```text
-pi-data/
-  shared/
-    auth.json                 # Pi credentials, if using stored credentials
-    models.json               # Optional custom providers and models
-    settings.json             # Optional shared model defaults
-  profiles/
-    default/
-      profile.json            # Server-managed profile ID and name
-      settings.json           # Native Pi settings
-      workspace/              # Pi's working directory
-        .pi/settings.json     # Optional workspace settings and packages
-      sessions/               # Pi's saved session history
-      files/<sessionId>/      # Optional files owned by a session
-```
-
-Put Pi credentials in `shared/auth.json` or configure the provider's environment variable. Use `shared/settings.json` for `defaultProvider` and `defaultModel` fallback values. See [pi-runtime configuration](../pi-runtime/README.md#configure-the-profiles) for examples. The server starts new profiles with `"defaultTools": []`. Pi trusts the workspace and can load its resources and extensions. A private workspace is not a sandbox. File changes apply to new sessions.
 
 ## API
 
