@@ -70,6 +70,13 @@ podman build -f apps/home-pi/Dockerfile -t localhost/home-pi:ci .
 
 The smoke test checks startup, rejection of a request outside Ingress, default profiles, persistence across container starts, graceful shutdown, and the bundled UI. It does not replace testing an install or upgrade from the Apps store on HAOS.
 
+## Home Pi release candidates
+
+1. In GitHub Actions, run [Home Pi candidate](.github/workflows/home-pi-candidate.yaml) against the branch or tag containing the commit you want to test. The workflow reads the release version from `apps/home-pi/config.yaml` and builds and smoke tests native `amd64` and `arm64` images.
+2. After both jobs pass, the workflow publishes the tested images as a multi-architecture candidate in `ghcr.io/narkatee/home-pi-candidate`. The run summary records the source commit, the version alias for the test store, and the exact manifest digest. Make the candidate package public before testing anonymous pulls from Supervisor.
+3. In a test app repository, point the Home Pi manifest's `image` at the candidate package and keep `version` unchanged. Install through the Home Assistant app store and verify Ingress and persistence. The version alias moves when a new candidate is published for the same version, so record which workflow run and digest you verified.
+4. Promote that exact manifest to `ghcr.io/narkatee/home-pi:<version>` without rebuilding. This is manual. Verify the release tag is publicly pullable before exposing the matching manifest on the public app store branch. The candidate workflow does not publish npm packages, Pi Roam, or the release image.
+
 ## Brand artwork
 
 The shared Home Pi SVG in `assets/` is the source for all app and integration icons and logos.
