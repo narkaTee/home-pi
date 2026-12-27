@@ -16,7 +16,7 @@ function coreRequest(url: string, origin?: string) {
 }
 
 test("trusted Core clients can upgrade the session socket but cannot read profiles", async () => {
-	const access = createAccess(false, async () => false);
+	const access = createAccess(false);
 	assert.equal(
 		await access.authorizeWebSocket(coreRequest("/api/sessions/ws")),
 		true,
@@ -41,7 +41,7 @@ test.for([
 ] as const)(
 	"trusted Core socket: $operation allowed=$allowed",
 	async ({ operation, allowed }) => {
-		const access = createAccess(false, async () => false);
+		const access = createAccess(false);
 		assert.equal(
 			await access.authorize(coreRequest("/api/sessions/ws"), operation),
 			allowed,
@@ -73,6 +73,7 @@ test.for([
 		scenario: "non-administrator",
 		origin: "https://ha.example",
 		user: "non-admin",
+		groups: "system-users",
 		allowed: false,
 	},
 	{ scenario: "missing user ID", origin: "https://ha.example", allowed: false },
@@ -85,13 +86,22 @@ test.for([
 	},
 ])(
 	"HA socket upgrade: $scenario allowed=$allowed",
-	async ({ origin, user, address = supervisorAddress, allowed }) => {
-		const access = createAccess(false, async (id) => id === "admin", [
-			"https://ha.example",
-		]);
+	async ({
+		origin,
+		user,
+		groups = "system-users,system-admin",
+		address = supervisorAddress,
+		allowed,
+	}) => {
+		const access = createAccess(false, ["https://ha.example"]);
 		const request = {
 			url: "/api/sessions/ws",
-			headers: { host: "ha.local:8123", origin, "x-remote-user-id": user },
+			headers: {
+				host: "ha.local:8123",
+				origin,
+				"x-remote-user-id": user,
+				"x-remote-user-groups": groups,
+			},
 			protocol: "http",
 			raw: { socket: { remoteAddress: address } },
 		} as unknown as FastifyRequest;
@@ -126,7 +136,7 @@ test.for([
 ])(
 	"lending Assist tools: $scenario allowed=$allowed",
 	({ authorization, address = coreAddress, origin, allowed }) => {
-		const access = createAccess(false, async () => true, [], "bridge-token");
+		const access = createAccess(false, [], "bridge-token");
 		const request = {
 			url: "/api/sessions/ws",
 			headers: { authorization, origin },

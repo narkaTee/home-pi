@@ -2,6 +2,8 @@
 
 ## Install and start
 
+The web interface requires Supervisor 2026.10.4 or later and a Home Assistant administrator account.
+
 1. In Home Assistant OS, go to **Settings → Apps → Install app**. Open the menu and choose **Repositories**.
 2. Add `https://github.com/narkaTee/home-pi`, select **home-pi**, and install it. This requires a published app image.
 3. Start the app and select **Open Web UI**. Sign in to Home Assistant as an administrator to use the app.

@@ -6,7 +6,6 @@ import {
 	DirectoryConfigStore,
 } from "@home-pi/pi-server";
 import { createAccess } from "./access.js";
-import { createAdminVerifier } from "./admin.js";
 import { registerFrontend } from "./frontend.js";
 
 const standalone = process.env.HOME_PI_STANDALONE === "1";
@@ -48,7 +47,6 @@ const app = await createServer({
 	...services,
 	access: createAccess(
 		standalone,
-		createAdminVerifier(process.env.SUPERVISOR_TOKEN),
 		process.env.HOME_PI_WS_ORIGINS?.split(",")
 			.map((origin) => origin.trim())
 			.filter(Boolean),

@@ -2,14 +2,27 @@ import { timingSafeEqual } from "node:crypto";
 import { CONNECTION_PATH, type Operation } from "@home-pi/pi-server";
 import type { FastifyRequest } from "fastify";
 
-export type AdminVerifier = (id: string) => Promise<boolean>;
-
 export function createAccess(
 	standalone: boolean,
-	isAdmin: AdminVerifier,
 	allowedOrigins: readonly string[] = [],
 	bridgeToken?: string,
 ) {
+	const isIngressAdmin = (req: FastifyRequest) => {
+		const address = req.raw.socket.remoteAddress;
+		if (address !== "172.30.32.2" && address !== "::ffff:172.30.32.2")
+			return false;
+
+		// Supervisor strips client-supplied identity headers before forwarding its own.
+		const id = req.headers["x-remote-user-id"];
+		const groups = req.headers["x-remote-user-groups"];
+		return (
+			typeof id === "string" &&
+			id.trim() !== "" &&
+			typeof groups === "string" &&
+			groups.split(",").some((group) => group.trim() === "system-admin")
+		);
+	};
+
 	// HA Core uses host networking and reaches the app through the hassio bridge gateway.
 	const fromCore = (req: FastifyRequest) =>
 		!standalone &&
@@ -17,7 +30,8 @@ export function createAccess(
 			req.raw.socket.remoteAddress ?? "",
 		) &&
 		req.headers.origin === undefined &&
-		req.headers["x-remote-user-id"] === undefined;
+		req.headers["x-remote-user-id"] === undefined &&
+		req.headers["x-remote-user-groups"] === undefined;
 	const internalSessionRequest = (req: FastifyRequest) =>
 		req.url.split("?")[0] === "/api/sessions/ws" && fromCore(req);
 	const internalConnectionRequest = (req: FastifyRequest) =>
@@ -26,17 +40,14 @@ export function createAccess(
 		fromCore(req);
 	const access = {
 		allowRequest(req: FastifyRequest) {
-			const address = req.raw.socket.remoteAddress;
 			return (
 				standalone ||
 				internalSessionRequest(req) ||
 				internalConnectionRequest(req) ||
-				// only allow requests from the Homeassistant supervisor
-				address === "172.30.32.2" ||
-				address === "::ffff:172.30.32.2"
+				isIngressAdmin(req)
 			);
 		},
-		async authorize(req: FastifyRequest, operation: Operation) {
+		authorize(req: FastifyRequest, operation: Operation) {
 			if (standalone) {
 				const host = req.headers.host;
 				return (
@@ -54,13 +65,7 @@ export function createAccess(
 					operation === "session:observe" ||
 					operation === "session:control"
 				);
-			const id = req.headers["x-remote-user-id"];
-			if (typeof id !== "string" || !id) return false;
-			try {
-				return await isAdmin(id);
-			} catch {
-				return false;
-			}
+			return isIngressAdmin(req);
 		},
 	};
 	return {
@@ -79,7 +84,7 @@ export function createAccess(
 				actual.length === expected.length && timingSafeEqual(actual, expected)
 			);
 		},
-		async authorizeWebSocket(req: FastifyRequest) {
+		authorizeWebSocket(req: FastifyRequest) {
 			if (internalSessionRequest(req)) return true;
 			const { origin, host } = req.headers;
 			if (!access.allowRequest(req) || !host || !origin || origin === "null")

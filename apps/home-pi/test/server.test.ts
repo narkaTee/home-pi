@@ -30,12 +30,7 @@ const test = base
 		const app = await createServer({
 			store,
 			...createPiServices(store),
-			access: createAccess(
-				standalone,
-				async (id) => id === "admin",
-				[],
-				"bridge-token",
-			),
+			access: createAccess(standalone, [], "bridge-token"),
 		});
 		onCleanup(() => app.close());
 		await registerFrontend(app, publicDir);
@@ -93,27 +88,73 @@ describe("Home Assistant mode", () => {
 		const response = await app.inject({
 			url: CONNECTION_PATH,
 			remoteAddress: "172.30.32.2",
-			headers: { authorization, "x-remote-user-id": "admin" },
+			headers: {
+				authorization,
+				"x-remote-user-id": "admin",
+				"x-remote-user-groups": "system-admin",
+			},
 		});
-		assert.equal(response.statusCode, 403);
-	});
-	test("HA mode rejects frontend requests that do not come from Supervisor", async ({
-		app,
-	}) => {
-		const response = await app.inject({ url: "/", remoteAddress: "127.0.0.1" });
 		assert.equal(response.statusCode, 403);
 	});
 
-	test("HA mode denies editor access when ingress has no user identity", async ({
-		app,
-	}) => {
-		const response = await app.inject({
-			url: "/api/editor",
-			remoteAddress: "172.30.32.2",
-			headers: local,
-		});
-		assert.equal(response.statusCode, 403);
-	});
+	test.for([
+		{
+			scenario: "administrator",
+			id: "owner-id",
+			groups: "system-admin",
+			status: 200,
+		},
+		{
+			scenario: "administrator with multiple groups",
+			id: "admin",
+			groups: "system-users, system-admin",
+			address: "::ffff:172.30.32.2",
+			status: 200,
+		},
+		{
+			scenario: "regular user",
+			id: "user",
+			groups: "system-users",
+			status: 403,
+		},
+		{ scenario: "missing groups", id: "admin", status: 403 },
+		{ scenario: "missing identity", groups: "system-admin", status: 403 },
+		{ scenario: "empty identity", id: "", groups: "system-admin", status: 403 },
+		{
+			scenario: "group with a similar name",
+			id: "user",
+			groups: "not-system-admin",
+			status: 403,
+		},
+		{
+			scenario: "headers from a non-Supervisor connection",
+			id: "admin",
+			groups: "system-admin",
+			address: "127.0.0.1",
+			status: 403,
+		},
+	])(
+		"frontend and editor access for $scenario returns $status",
+		async ({ id, groups, address = "172.30.32.2", status }, { app }) => {
+			const headers: Record<string, string> = {};
+			if (id !== undefined) headers["x-remote-user-id"] = id;
+			if (groups !== undefined) headers["x-remote-user-groups"] = groups;
+			const frontend = await app.inject({
+				url: "/",
+				remoteAddress: address,
+				headers,
+			});
+			assert.equal(frontend.statusCode, status);
+			if (status === 200) assert.equal(frontend.body, frontendHtml);
+
+			const editor = await app.inject({
+				url: "/api/editor",
+				remoteAddress: address,
+				headers,
+			});
+			assert.equal(editor.statusCode, status);
+		},
+	);
 });
 
 describe("standalone mode", () => {
