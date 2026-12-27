@@ -7,8 +7,8 @@ import {
 	type SessionImage,
 	type SessionServerFrame,
 } from "@home-pi/protocol/session";
-import type { FastifyInstance } from "fastify";
-import type { AccessPolicy, Operation } from "./access-policy.js";
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { Operation, ResolvedAccessPolicy } from "./access-policy.js";
 import { InvalidProfileId, ProfileNotFound } from "./config-store/index.js";
 import type {
 	SessionEvent,
@@ -82,7 +82,7 @@ function parseTurnImages(images?: SessionImage[]): TurnImage[] | undefined {
 export async function registerSessionRoutes(
 	app: FastifyInstance,
 	service: SessionSocketService,
-	access: AccessPolicy,
+	access: ResolvedAccessPolicy,
 ) {
 	// Allow for base64 expansion and the rest of the turn command.
 	await app.register(websocket, { options: { maxPayload: 16 * 1024 * 1024 } });
@@ -120,6 +120,7 @@ export async function registerSessionRoutes(
 			return reply.code(404).send({ error: "Image not found" });
 		},
 	);
+	const bridgeRequests = new WeakSet<FastifyRequest>();
 	app.get(
 		"/api/sessions/ws",
 		{
@@ -127,10 +128,11 @@ export async function registerSessionRoutes(
 			preValidation: async (req, reply) => {
 				if (!(await access.authorizeWebSocket?.(req)))
 					return reply.code(403).send({ error: "Forbidden" });
+				if (await access.allowToolBridge(req)) bridgeRequests.add(req);
 			},
 		},
 		(socket, req) => {
-			const canBridgeTools = access.authorizeTurnTools?.(req) === true;
+			const canBridgeTools = bridgeRequests.delete(req);
 			let bridge: ReturnType<typeof createTurnBridge> | undefined;
 			const watches = new Map<string, SessionEvent[] | null>();
 			const attached = new Set<string>();

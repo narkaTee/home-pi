@@ -58,6 +58,7 @@ const app = await createServer({
   store,
   ...createPiServices(store),
   access,
+  toolBridge: false,
 });
 
 closeOnSignals(app);
@@ -65,6 +66,16 @@ await app.listen({ host: "127.0.0.1", port: 8099 });
 ```
 
 ## API
+
+### Tool Bridge settings
+
+Pi-server loads the bridge credential through `ConfigStore.loadToolBridgeCredential`. `DirectoryConfigStore` owns the token file, generates the token if missing, and replaces it atomically on rotation. Custom stores can provide the same interface without exposing a file path. The token never bypasses ordinary request or WebSocket admission.
+
+Define `access.allowToolBridge(req, { verifyToken })` to add checks or replace the token check for setup verification and new session sockets. Without the hook, pi-server calls `verifyToken()` itself. The hook's result is final: returning `false` never falls back to the bearer token. For example, return `isTrustedPeer(req) && verifyToken()` to require both checks.
+
+The settings route `/api/setting/bridge-token` requires `tool-bridge:read` for availability (`GET`) and copying the token (`POST`), and `tool-bridge:write` for rotation (`PUT`). Rotating the token does not change authorization for already-open sockets.
+
+Pass `toolBridge: "external"` when the access hook handles authentication without a local token. In that mode `verifyToken()` always returns `false`, the server does not load local credentials, and the settings route is not mounted. Pass `toolBridge: false` to disable the bridge entirely, without invoking the hook. The standalone app enables the bridge and generates a token by default. Its allow-all policy lets any client that can reach the server copy or rotate the token, so keep it on a trusted network.
 
 ### Profiles and settings
 

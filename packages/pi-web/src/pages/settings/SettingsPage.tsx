@@ -1,5 +1,6 @@
 import { useBeforeLeave } from "@solidjs/router";
 import { createSignal, onSettled, Show } from "solid-js";
+import { message } from "../../api";
 import { useAppContext } from "../../app-context";
 import ProfileEditor from "./components/ProfileEditor";
 import ProfileList from "./components/ProfileList";
@@ -9,13 +10,21 @@ import SettingsDetail from "./components/SettingsDetail";
 import SharedSettings, {
 	createSharedSettings,
 } from "./components/SharedSettings";
+import ToolBridge, { toolBridgeSettingsPath } from "./components/ToolBridge";
 import { createProfileEditor } from "./profile-editor-state";
 import styles from "./SettingsPage.module.css";
 import tabs from "./SettingsTabs.module.css";
 
 const serverViews = [
 	{ id: "environment", label: "Environment", controls: "server-environment" },
+	{
+		id: "tool-bridge",
+		label: "Tool Bridge",
+		controls: "server-tool-bridge",
+	},
 ] as const;
+type ServerView = (typeof serverViews)[number]["id"];
+
 const profileViews = [
 	{
 		id: "configuration",
@@ -36,6 +45,40 @@ export default function SettingsPage() {
 	const [profileView, setProfileView] = createSignal<
 		"configuration" | "packages"
 	>("configuration");
+	const [serverView, setServerView] = createSignal<ServerView>("environment");
+	const [toolBridgeAvailability, setToolBridgeAvailability] = createSignal<
+		"idle" | "loading" | "available" | "disabled"
+	>("idle");
+	const [toolBridgeError, setToolBridgeError] = createSignal("");
+	async function checkToolBridgeAvailability() {
+		setToolBridgeAvailability("loading");
+		setToolBridgeError("");
+		try {
+			const response = await fetch(toolBridgeSettingsPath);
+			if (response.status === 404) {
+				setToolBridgeAvailability("disabled");
+				return;
+			}
+			if (!response.ok) throw new Error(`Request failed (${response.status}).`);
+			const result: unknown = await response.json();
+			if (
+				!result ||
+				typeof result !== "object" ||
+				!("available" in result) ||
+				result.available !== true
+			)
+				throw new Error("Invalid Tool Bridge availability response.");
+			setToolBridgeAvailability("available");
+		} catch (error) {
+			// Network, HTTP, and decoding failures are shown in the Server panel.
+			setToolBridgeError(message(error));
+			setToolBridgeAvailability("idle");
+		}
+	}
+	function openServer() {
+		setSection("server");
+		if (toolBridgeAvailability() === "idle") void checkToolBridgeAvailability();
+	}
 	const dirty = () => profile.dirty() || shared.dirty();
 	const busy = () => profile.busy() || shared.busy();
 	useBeforeLeave((event) => {
@@ -104,7 +147,7 @@ export default function SettingsPage() {
 						type="button"
 						aria-pressed={section() === "server" ? "true" : "false"}
 						aria-controls="settings-server"
-						onClick={() => setSection("server")}
+						onClick={openServer}
 					>
 						Server
 					</button>
@@ -117,10 +160,27 @@ export default function SettingsPage() {
 							eyebrow="Shared across profiles"
 							description="Manage settings for the running Pi server."
 							viewsLabel="Server views"
-							views={serverViews}
-							activeView="environment"
+							views={
+								toolBridgeAvailability() === "available"
+									? serverViews
+									: serverViews.slice(0, 1)
+							}
+							activeView={serverView()}
+							onViewChange={setServerView}
 						>
-							<ServerEnvironment />
+							<Show when={toolBridgeError()}>
+								{(error) => (
+									<p class="status error" role="alert">
+										Could not check Tool Bridge availability. {error()}
+									</p>
+								)}
+							</Show>
+							<Show
+								when={serverView() === "tool-bridge"}
+								fallback={<ServerEnvironment />}
+							>
+								<ToolBridge />
+							</Show>
 						</SettingsDetail>
 					</Show>
 				</div>

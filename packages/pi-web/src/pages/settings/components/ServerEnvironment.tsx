@@ -70,8 +70,7 @@ export default function ServerEnvironment() {
 				<p class="muted">
 					Changes apply immediately to the process environment. Extensions may
 					cache values, and server settings read at startup still require a
-					restart. Saved values override the inherited environment and the Brave
-					add-on option.
+					restart. Saved values override the inherited environment.
 				</p>
 				<div class={styles.tableFrame}>
 					<table class={styles.table}>

@@ -6,6 +6,7 @@ import {
 	createPiServices,
 	createServer,
 	DirectoryConfigStore,
+	TOOL_BRIDGE_PATH,
 } from "@home-pi/pi-server";
 import { describe } from "vitest";
 import { test as base } from "../../../test-support/fixtures.js";
@@ -23,30 +24,128 @@ const adminRequest = {
 	headers: ingressAdmin,
 };
 
-const test = base.extend("app", async ({ tempDir }, { onCleanup }) => {
-	const store = new DirectoryConfigStore(join(tempDir, "data"));
-	await store.init();
-	const publicDir = join(tempDir, "public");
-	await mkdir(publicDir);
-	await writeFile(join(publicDir, "index.html"), frontendHtml);
-	const app = await createServer({
-		store,
-		...createPiServices(store),
-		access: createAccess("bridge-token"),
+const test = base
+	.extend("app", async ({ tempDir }, { onCleanup }) => {
+		const store = new DirectoryConfigStore(join(tempDir, "data"));
+		await store.init();
+		const publicDir = join(tempDir, "public");
+		await mkdir(publicDir);
+		await writeFile(join(publicDir, "index.html"), frontendHtml);
+		const access = createAccess();
+		const app = await createServer({
+			store,
+			...createPiServices(store),
+			access,
+		});
+		onCleanup(() => app.close());
+		await registerFrontend(app, publicDir);
+		return app;
+	})
+	.extend("bridgeToken", async ({ app }) => {
+		const copy = await app.inject({
+			...adminRequest,
+			url: TOOL_BRIDGE_PATH,
+			method: "POST",
+		});
+		assert.equal(copy.statusCode, 200);
+		return copy.json<{ token: string }>().token;
 	});
-	onCleanup(() => app.close());
-	await registerFrontend(app, publicDir);
-	return app;
-});
 
 describe("Home Assistant access", () => {
+	test("Ingress admins can request the token without caching it", async ({
+		app,
+	}) => {
+		const request = {
+			url: TOOL_BRIDGE_PATH,
+			remoteAddress: "172.30.32.2",
+			headers: ingressAdmin,
+		};
+		const availability = await app.inject(request);
+		assert.equal(availability.statusCode, 200);
+		assert.deepEqual(availability.json(), { available: true });
+
+		const copy = await app.inject({ ...request, method: "POST" });
+		assert.equal(copy.statusCode, 200);
+		assert.match(copy.json<{ token: string }>().token, /^[A-Za-z0-9_-]{43}$/);
+		assert.equal(copy.headers["cache-control"], "no-store");
+	});
+
+	test("rotates the token for new connections without restarting", async ({
+		app,
+		bridgeToken,
+	}) => {
+		const rotate = await app.inject({
+			...adminRequest,
+			url: TOOL_BRIDGE_PATH,
+			method: "PUT",
+		});
+		assert.equal(rotate.statusCode, 200);
+		assert.deepEqual(rotate.json(), { rotated: true });
+		const copy = await app.inject({
+			...adminRequest,
+			url: TOOL_BRIDGE_PATH,
+			method: "POST",
+		});
+		const { token } = copy.json();
+		assert.notEqual(token, bridgeToken);
+
+		for (const [candidate, expected] of [
+			[bridgeToken, 403],
+			[token, 204],
+		]) {
+			const verify = await app.inject({
+				url: CONNECTION_PATH,
+				remoteAddress: "172.30.32.1",
+				headers: { authorization: `Bearer ${candidate}` },
+			});
+			assert.equal(verify.statusCode, expected);
+		}
+	});
+
+	test("Core and other peers cannot retrieve or rotate the token", async ({
+		app,
+		bridgeToken,
+	}) => {
+		for (const request of [
+			{
+				remoteAddress: "172.30.32.1",
+				headers: { authorization: `Bearer ${bridgeToken}` },
+			},
+			{ remoteAddress: "172.30.32.1", headers: ingressAdmin },
+			{ remoteAddress: "172.30.32.3", headers: ingressAdmin },
+			{
+				remoteAddress: "172.30.32.2",
+				headers: {
+					"x-remote-user-id": "user",
+					"x-remote-user-groups": "system-users",
+				},
+			},
+		]) {
+			for (const method of ["GET", "POST", "PUT"] as const) {
+				const response = await app.inject({
+					method,
+					url: TOOL_BRIDGE_PATH,
+					...request,
+				});
+				assert.equal(response.statusCode, 403);
+				assert.deepEqual(response.json(), { error: "Forbidden" });
+			}
+		}
+	});
+
 	test.for([
-		{ status: 204 },
-		{ status: 204, authorization: "Bearer bridge-token" },
-		{ status: 403, authorization: "Bearer wrong-token" },
+		{ status: 204, tokenCase: "none" },
+		{ status: 204, tokenCase: "valid" },
+		{ status: 403, tokenCase: "invalid" },
 	])(
 		"Core setup check returns $status",
-		async ({ status, authorization }, { app }) => {
+		async ({ status, tokenCase }, { app, bridgeToken }) => {
+			const authorization =
+				tokenCase === "none"
+					? undefined
+					: tokenCase === "valid"
+						? `Bearer ${bridgeToken}`
+						: "Bearer wrong-token";
 			const response = await app.inject({
 				url: CONNECTION_PATH,
 				remoteAddress: "172.30.32.1",
@@ -65,8 +164,9 @@ describe("Home Assistant access", () => {
 
 	test("setup check does not let other peers or Core writes verify a token", async ({
 		app,
+		bridgeToken,
 	}) => {
-		const authorization = "Bearer bridge-token";
+		const authorization = `Bearer ${bridgeToken}`;
 		for (const request of [
 			{ remoteAddress: "127.0.0.1", headers: { authorization } },
 			{

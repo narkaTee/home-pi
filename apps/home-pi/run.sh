@@ -21,10 +21,4 @@ fi
 
 export HOME=/home/node USER=node LOGNAME=node
 unset SUPERVISOR_TOKEN
-if [ -f /data/options.json ]; then
-	# Keep Supervisor's options root-only. Node reads and closes the descriptor.
-	exec 3</data/options.json
-	exec gosu node:node node /opt/home-pi/app/server.mjs --read-app-options
-fi
-
 exec gosu node:node node /opt/home-pi/app/server.mjs

@@ -431,9 +431,10 @@ test("Assist tools run through the originating socket and expire before the next
 			allowRequest: () => true,
 			authorize: () => true,
 			authorizeWebSocket: () => true,
-			authorizeTurnTools: (req) =>
+			allowToolBridge: async (req) =>
 				req.headers.authorization === "Bearer test-bridge",
 		},
+		toolBridge: "external",
 	});
 	using sockets = await openSockets(app);
 	const { sessionId } = await sessions.createSession("default");

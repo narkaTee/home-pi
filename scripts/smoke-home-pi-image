@@ -23,7 +23,7 @@ cleanup() {
 trap cleanup EXIT
 
 # Use a private test network with the addresses expected by HAOS Ingress.
-network=$("$engine" network create --internal --subnet 172.30.32.0/29 --gateway 172.30.32.6 "home-pi-smoke-$$")
+network=$("$engine" network create --internal --subnet 172.30.32.0/29 --gateway 172.30.32.1 "home-pi-smoke-$$")
 start() {
   container=$("$engine" run --detach --network "$network" --ip 172.30.32.3 --volume "$volume:/data" "$@" "$image")
 }
@@ -43,6 +43,23 @@ wait_for_http() {
   done
   echo "Home Pi did not return HTTP $expected" >&2
   return 1
+}
+
+bridge_fingerprint() {
+  "$engine" run --rm --network "$network" --ip 172.30.32.2 --entrypoint node "$image" --input-type=module -e '
+    import assert from "node:assert/strict";
+    import { createHash } from "node:crypto";
+
+    const response = await fetch("http://172.30.32.3:8099/api/setting/bridge-token", {
+      method: "POST",
+      headers: { "x-remote-user-id": "smoke-test-user", "x-remote-user-groups": "system-admin" },
+      signal: AbortSignal.timeout(5000),
+    });
+    assert.equal(response.status, 200);
+    const { token } = await response.json();
+    assert.ok(typeof token === "string" && /^[A-Za-z0-9_-]{43}$/.test(token), "Expected a generated bridge token");
+    console.log(createHash("sha256").update(token).digest("hex"));
+  '
 }
 
 stop() {
@@ -78,18 +95,19 @@ wait_for_http 403
     }
   }
 '
+before=$(bridge_fingerprint)
 stop
 
 # Simulate a backup or upgrade from the old root-owned app.
 "$engine" run --rm --network none --volume "$volume:/data" --entrypoint node "$image" -e '
-  const { chownSync, chmodSync, symlinkSync, writeFileSync } = require("node:fs");
+  const { chownSync, chmodSync, lchownSync, readdirSync, symlinkSync, writeFileSync } = require("node:fs");
   const data = "/data/agent";
   const profile = data + "/profiles/conversation/profile.json";
   chownSync(profile, 0, 0);
   chmodSync(profile, 0o600);
   chownSync(data, 0, 0);
   chmodSync(data, 0o700);
-  writeFileSync("/data/options.json", JSON.stringify({ assist_bridge_token: "smoke-bridge-token" }), { mode: 0o600 });
+  for (const entry of readdirSync(data)) lchownSync(data + "/" + entry, 0, 0);
   writeFileSync("/data/untouched", "", { mode: 0o600 });
   symlinkSync("/data/untouched", data + "/outside-link");
 '
@@ -101,19 +119,13 @@ wait_for_http 403
   const data = "/data/agent";
   assert.equal(statSync(data).uid, process.getuid());
   assert.equal(JSON.parse(readFileSync(data + "/profiles/conversation/profile.json")).name, "Smoke test profile");
-  assert.throws(() => readFileSync("/data/options.json"), { code: "EACCES" });
   assert.throws(() => readFileSync(data + "/outside-link"), { code: "EACCES" });
 '
-# Check that the normal Core connection still accepts the configured token.
-"$engine" run --rm --network "$network" --ip 172.30.32.1 --entrypoint node "$image" --input-type=module -e '
-  import assert from "node:assert/strict";
-  const probe = await fetch("http://172.30.32.3:8099/api/connection", {
-    headers: { authorization: "Bearer smoke-bridge-token" },
-    signal: AbortSignal.timeout(5000),
-  });
-  assert.equal(probe.status, 204);
-  assert.equal(probe.headers.get("x-home-pi-assist-bridge"), "verified");
-'
+after=$(bridge_fingerprint)
+if [[ $before != "$after" ]]; then
+  echo "Home Pi did not preserve the saved bridge token" >&2
+  exit 1
+fi
 
 # Exercise the packaged frontend through the same trust boundary as Supervisor.
 "$engine" run --rm --network "$network" --ip 172.30.32.2 --entrypoint node "$image" --input-type=module -e '

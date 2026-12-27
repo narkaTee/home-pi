@@ -9,7 +9,3 @@ ingress: true
 panel_title: Home Pi
 panel_icon: mdi:console
 stage: experimental
-options:
-  assist_bridge_token: ""
-schema:
-  assist_bridge_token: password?

@@ -1,8 +1,8 @@
-import { randomUUID } from "node:crypto";
-import { readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { AccessPolicy } from "./access-policy.js";
+import { replacePrivateFile } from "./config-store/private-file.js";
 
 const validName = (name: string) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(name);
 
@@ -69,16 +69,7 @@ export class ServerEnvironment {
 					configurable: true,
 					writable: true,
 				});
-			const temp = `${this.path}.${randomUUID()}.tmp`;
-			try {
-				await writeFile(temp, `${JSON.stringify(data, null, 2)}\n`, {
-					mode: 0o600,
-					flag: "wx",
-				});
-				await rename(temp, this.path);
-			} finally {
-				await unlink(temp).catch(() => {});
-			}
+			await replacePrivateFile(this.path, `${JSON.stringify(data, null, 2)}\n`);
 			if (value === null) this.removeOverride(name);
 			else this.setOverride(name, value);
 		});

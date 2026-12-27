@@ -1,13 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import {
-	mkdir,
-	readdir,
-	readFile,
-	rename,
-	rm,
-	unlink,
-	writeFile,
-} from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	type ConfigStore,
@@ -17,6 +9,8 @@ import {
 	type ProfileSettings,
 	SettingsConflict,
 } from "./index.js";
+import { replacePrivateFile } from "./private-file.js";
+import { ToolBridgeCredential } from "./tool-bridge-credential.js";
 
 function settingsRevision(settings: unknown) {
 	return `"${createHash("sha256").update(JSON.stringify(settings)).digest("hex")}"`;
@@ -49,6 +43,9 @@ export class DirectoryConfigStore implements ConfigStore {
 	) {}
 	get defaultProfileId() {
 		return this.defaultProfiles[0]?.id;
+	}
+	loadToolBridgeCredential() {
+		return ToolBridgeCredential.load(this.dir);
 	}
 	get sharedDir() {
 		return join(this.dir, "shared");
@@ -227,15 +224,6 @@ export class DirectoryConfigStore implements ConfigStore {
 	private async writeJson(path: string, value: unknown) {
 		if (!value || typeof value !== "object" || Array.isArray(value))
 			throw new Error("Expected a JSON object");
-		const temp = `${path}.${randomUUID()}.tmp`;
-		try {
-			await writeFile(temp, `${JSON.stringify(value, null, 2)}\n`, {
-				mode: 0o600,
-				flag: "wx",
-			});
-			await rename(temp, path);
-		} finally {
-			await unlink(temp).catch(() => {});
-		}
+		await replacePrivateFile(path, `${JSON.stringify(value, null, 2)}\n`);
 	}
 }

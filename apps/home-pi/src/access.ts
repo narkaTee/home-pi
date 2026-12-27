@@ -1,8 +1,7 @@
-import { timingSafeEqual } from "node:crypto";
 import { CONNECTION_PATH, type Operation } from "@home-pi/pi-server";
 import type { FastifyRequest } from "fastify";
 
-export function createAccess(bridgeToken?: string) {
+export function createAccess() {
 	const isIngressAdmin = (req: FastifyRequest) => {
 		const address = req.raw.socket.remoteAddress;
 		if (address !== "172.30.32.2" && address !== "::ffff:172.30.32.2")
@@ -53,18 +52,13 @@ export function createAccess(bridgeToken?: string) {
 	};
 	return {
 		...access,
-		authorizeTurnTools(req: FastifyRequest) {
-			const supplied = req.headers.authorization;
-			if (
-				(!internalSessionRequest(req) && !internalConnectionRequest(req)) ||
-				!bridgeToken ||
-				typeof supplied !== "string"
-			)
-				return false;
-			const actual = Buffer.from(supplied);
-			const expected = Buffer.from(`Bearer ${bridgeToken}`);
+		allowToolBridge(
+			req: FastifyRequest,
+			{ verifyToken }: { verifyToken: () => boolean },
+		) {
 			return (
-				actual.length === expected.length && timingSafeEqual(actual, expected)
+				(internalSessionRequest(req) || internalConnectionRequest(req)) &&
+				verifyToken()
 			);
 		},
 		authorizeWebSocket(req: FastifyRequest) {

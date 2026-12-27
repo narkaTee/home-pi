@@ -1,5 +1,6 @@
+import { timingSafeEqual } from "node:crypto";
 import Fastify from "fastify";
-import type { AccessPolicy } from "./access-policy.js";
+import type { AccessPolicy, ResolvedAccessPolicy } from "./access-policy.js";
 import type { ConfigStore } from "./config-store/index.js";
 import {
 	registerEnvironmentRoutes,
@@ -18,6 +19,7 @@ import {
 	registerSessionRoutes,
 	type SessionSocketService,
 } from "./routes-sessions.js";
+import { registerToolBridgeSettingsRoutes } from "./routes-tool-bridge-settings.js";
 import type { SessionService } from "./session-service.js";
 
 export type { AccessPolicy, Operation } from "./access-policy.js";
@@ -29,28 +31,61 @@ export {
 	ProfileNotFound,
 	type ProfileSettings,
 	SettingsConflict,
+	type ToolBridgeSettings,
 } from "./config-store/index.js";
 export { ServerEnvironment } from "./environment.js";
+export { TOOL_BRIDGE_PATH } from "./routes-tool-bridge-settings.js";
 export { createPiServices } from "./services.js";
 export { closeOnSignals } from "./shutdown.js";
 
 export const CONNECTION_PATH = "/api/connection";
 
+function matchesToolBridgeToken(
+	authorization: string | undefined,
+	token: string,
+) {
+	if (typeof authorization !== "string") return false;
+	const actual = Buffer.from(authorization);
+	const expected = Buffer.from(`Bearer ${token}`);
+	return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
 export async function createServer({
 	store,
-	access,
+	access: policy,
 	profiles,
 	packages,
 	sessions,
 	environment,
+	toolBridge,
 }: {
 	store: ConfigStore;
 	access: AccessPolicy;
 	environment?: ServerEnvironment;
+	toolBridge?: false | "external";
 	profiles?: ProfileRoutesService;
 	packages?: PackageRoutesService;
 	sessions?: SessionSocketService & Pick<SessionService, "close">;
 }) {
+	const credential =
+		toolBridge === undefined
+			? await store.loadToolBridgeCredential?.()
+			: undefined;
+	const access: ResolvedAccessPolicy = {
+		allowRequest: policy.allowRequest.bind(policy),
+		authorize: policy.authorize.bind(policy),
+		authorizeWebSocket: policy.authorizeWebSocket?.bind(policy),
+		async allowToolBridge(req) {
+			if (toolBridge === false) return false;
+			const verifyToken = () =>
+				credential !== undefined &&
+				matchesToolBridgeToken(req.headers.authorization, credential.token);
+			return policy.allowToolBridge
+				? (await policy.allowToolBridge(req, { verifyToken })) === true
+				: verifyToken();
+		},
+	};
+
 	const app = Fastify({ bodyLimit: 1024 * 1024, logger: false });
 
 	app.addHook("onRequest", async (req, reply) => {
@@ -62,11 +97,10 @@ export async function createServer({
 	});
 
 	if (sessions) {
-		app.get(CONNECTION_PATH, { exposeHeadRoute: false }, (req, reply) => {
+		app.get(CONNECTION_PATH, { exposeHeadRoute: false }, async (req, reply) => {
 			reply.header("X-Home-Pi-Session-Protocol", "1");
 			if (req.headers.authorization !== undefined) {
-				if (access.authorizeTurnTools?.(req) !== true)
-					return reply.code(403).send();
+				if (!(await access.allowToolBridge(req))) return reply.code(403).send();
 				reply.header("X-Home-Pi-Assist-Bridge", "verified");
 			}
 			return reply.code(204).send();
@@ -80,6 +114,7 @@ export async function createServer({
 	if (profiles || packages) registerPackageRoutes(app, { packages, access });
 	registerFileRoutes(app, { store, access });
 	if (environment) registerEnvironmentRoutes(app, environment, access);
+	if (credential) registerToolBridgeSettingsRoutes(app, credential, access);
 
 	return app;
 }

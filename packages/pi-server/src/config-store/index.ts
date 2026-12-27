@@ -25,8 +25,15 @@ export class ProfileNotFound extends Error {
 	}
 }
 
+export interface ToolBridgeSettings {
+	readonly token: string;
+	rotate(): Promise<void>;
+}
+
 export interface ConfigStore {
 	readonly defaultProfileId?: string;
+	/** Optional private storage, not exposed by the configuration file routes. */
+	loadToolBridgeCredential?(): Promise<ToolBridgeSettings>;
 	read(name: string): Promise<string>;
 	save(name: string, value: unknown): Promise<void>;
 	listProfiles(): Promise<ProfileMetadata[]>;

@@ -21,7 +21,73 @@ test("opens Server settings with Environment selected in its submenu", async () 
 	const panel = screen.getByRole("region", { name: "Environment" });
 	expect(tab).toHaveAttribute("aria-controls", panel.id);
 	expect(await within(panel).findByText("No variables saved.")).toBeVisible();
+	expect(header.queryByRole("button", { name: "Tool Bridge" })).toBeNull();
+	expect(screen.queryByRole("alert")).toBeNull();
 });
+
+test("offers the Tool Bridge submenu when the server reports availability", async () => {
+	const { fetch } = renderApp("#/settings", {
+		respond: (path) => {
+			if (path === "api/environment") return reply({ names: [] });
+			if (path === "api/setting/bridge-token")
+				return reply({ available: true });
+		},
+	});
+	fireEvent.click(await screen.findByRole("button", { name: "Server" }));
+	fireEvent.click(await screen.findByRole("button", { name: "Tool Bridge" }));
+	expect(
+		await screen.findByRole("region", { name: "Tool Bridge" }),
+	).toBeVisible();
+	expect(
+		fetch.mock.calls.filter(([path]) => path === "api/setting/bridge-token"),
+	).toEqual([["api/setting/bridge-token"]]);
+});
+
+test.each([
+	[
+		"an HTTP error",
+		() => reply({ error: "Forbidden" }, 403),
+		"Request failed (403).",
+	],
+	[
+		"a server error",
+		() => reply({ error: "Server error" }, 500),
+		"Request failed (500).",
+	],
+	[
+		"a network error",
+		() => {
+			throw new TypeError("Failed to fetch");
+		},
+		"Failed to fetch",
+	],
+	["invalid JSON", () => new Response("{"), undefined],
+	[
+		"an unexpected response",
+		() => reply({ wrong: true }),
+		"Invalid Tool Bridge availability response.",
+	],
+] as const)(
+	"shows Tool Bridge availability errors for %s",
+	async (_scenario, respond, detail) => {
+		renderApp("#/settings", {
+			respond: (path) => {
+				if (path === "api/environment") return reply({ names: [] });
+				if (path === "api/setting/bridge-token") return respond();
+			},
+		});
+		fireEvent.click(await screen.findByRole("button", { name: "Server" }));
+		const error = await screen.findByRole("alert");
+		expect(error).toHaveTextContent(
+			"Could not check Tool Bridge availability.",
+		);
+		if (detail) expect(error).toHaveTextContent(detail);
+		expect(screen.queryByRole("button", { name: "Tool Bridge" })).toBeNull();
+		expect(
+			await screen.findByRole("region", { name: "Environment" }),
+		).toBeVisible();
+	},
+);
 
 test("retains unsaved profile edits when switching is cancelled", async () => {
 	const { fetch } = renderApp("#/settings");

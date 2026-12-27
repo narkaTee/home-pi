@@ -22,6 +22,12 @@ Install the separate [Home Pi integration](https://github.com/narkaTee/home-pi-i
 
 Select an existing profile when adding a conversation agent or AI Task. Image generation requires a profile with an image generation model. You do not need to publish the app port.
 
+### Enable Assist device control
+
+In Home Pi, open **Settings → Server → Tool Bridge** and select **Copy token**. Paste it into the **Assist bridge token** field when adding or reconfiguring the Home Pi integration. Leave the field blank during initial setup if you only want text conversation. Then select your Home Pi conversation agent in Assist and expose the devices you want it to control.
+
+Home Pi generates and saves a token automatically. Use **Rotate token** to replace it, then copy the new token into the integration. Rotation leaves open connections alone. New bridge connections require the new token.
+
 ## Install Pi packages
 
 In the Home Pi web interface, open **Settings → Profiles**, select a profile, and open **Packages**. The panel installs and removes packages in the workspace's `.pi/settings.json`. To add or remove a package declared at the profile level, edit the profile's `settings.json`. Updates check both scopes. Start a new session after changing packages.

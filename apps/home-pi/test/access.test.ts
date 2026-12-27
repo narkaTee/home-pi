@@ -9,6 +9,7 @@ const supervisorAddress = "172.30.32.2";
 function coreRequest(url: string, origin?: string) {
 	return {
 		url,
+		method: "GET",
 		headers: { host: "local-home-pi:8099", origin },
 		protocol: "http",
 		raw: { socket: { remoteAddress: coreAddress } },
@@ -125,39 +126,31 @@ test.for([
 	},
 );
 
-test.for([
-	{
-		scenario: "Core peer with the shared token",
-		authorization: "Bearer bridge-token",
-		allowed: true,
-	},
-	{ scenario: "missing token", allowed: false },
-	{
-		scenario: "wrong token",
-		authorization: "Bearer wrong-token!",
-		allowed: false,
-	},
-	{
-		scenario: "non-Core peer",
-		authorization: "Bearer bridge-token",
-		address: supervisorAddress,
-		allowed: false,
-	},
-	{
-		scenario: "browser origin",
-		authorization: "Bearer bridge-token",
-		origin: "http://ha.local",
-		allowed: false,
-	},
-])(
-	"lending Assist tools: $scenario allowed=$allowed",
-	({ authorization, address = coreAddress, origin, allowed }) => {
-		const access = createAccess("bridge-token");
-		const request = {
-			url: "/api/sessions/ws",
-			headers: { authorization, origin },
-			raw: { socket: { remoteAddress: address } },
-		} as unknown as FastifyRequest;
-		assert.equal(access.authorizeTurnTools(request), allowed);
-	},
-);
+test("the bridge requires both a direct Core connection and a valid token", () => {
+	const access = createAccess();
+	const valid = { verifyToken: () => true };
+	const invalid = { verifyToken: () => false };
+	for (const url of ["/api/sessions/ws", "/api/connection"]) {
+		assert.equal(access.allowToolBridge(coreRequest(url), valid), true);
+		assert.equal(access.allowToolBridge(coreRequest(url), invalid), false);
+		assert.equal(
+			access.allowToolBridge(coreRequest(url, "http://ha.local"), valid),
+			false,
+		);
+	}
+	assert.equal(
+		access.allowToolBridge(coreRequest("/api/profiles"), valid),
+		false,
+	);
+	const admin = {
+		url: "/api/sessions/ws",
+		headers: {
+			"x-remote-user-id": "admin",
+			"x-remote-user-groups": "system-admin",
+		},
+		raw: { socket: { remoteAddress: supervisorAddress } },
+	} as unknown as FastifyRequest;
+	assert.equal(access.allowToolBridge(admin, valid), false);
+	assert.equal(access.authorize(admin, "tool-bridge:read"), true);
+	assert.equal(access.authorize(admin, "tool-bridge:write"), true);
+});
