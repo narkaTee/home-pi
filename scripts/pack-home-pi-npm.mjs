@@ -107,6 +107,7 @@ try {
 
 	const consumer = join(scratch, "consumer");
 	await mkdir(consumer);
+	await copyFile(join(root, ".npmrc"), join(consumer, ".npmrc"));
 	await writeFile(
 		join(consumer, "package.json"),
 		JSON.stringify({ private: true }),

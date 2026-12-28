@@ -6,11 +6,12 @@ RUN apt-get update \
     && useradd --system --user-group --home-dir /data/home roam
 
 WORKDIR /opt/home-pi-roam
-COPY runtime/package.json runtime/package-lock.json ./
+COPY runtime/package.json runtime/package-lock.json .npmrc ./
 RUN npm ci --omit=dev
 
 COPY plugins/profiles/ ./plugins/profiles/
-RUN npm --prefix plugins/profiles install --omit=dev --omit=peer --ignore-scripts --no-package-lock --no-audit --no-fund
+RUN npm --prefix plugins/profiles --userconfig /opt/home-pi-roam/.npmrc install --omit=dev --omit=peer --no-package-lock --no-audit --no-fund \
+    && rm .npmrc
 COPY policy.json /etc/pi/pi.json
 COPY launch.mjs ./
 COPY --chmod=755 run.sh /usr/local/bin/home-pi-roam

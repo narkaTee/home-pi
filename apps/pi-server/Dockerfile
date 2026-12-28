@@ -1,6 +1,6 @@
 FROM node:26-trixie-slim AS build
 WORKDIR /workspace
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
 COPY packages ./packages
 COPY apps ./apps
 RUN npm ci && npm run build && npm prune --omit=dev

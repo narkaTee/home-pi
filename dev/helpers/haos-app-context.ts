@@ -5,7 +5,12 @@ import { fileURLToPath } from "node:url";
 
 /** Assemble the source tree expected by Supervisor's local add-on build. */
 export function stageHaosApp(root: string, context: string) {
-	for (const name of ["package.json", "package-lock.json", ".dockerignore"])
+	for (const name of [
+		"package.json",
+		"package-lock.json",
+		".npmrc",
+		".dockerignore",
+	])
 		cpSync(join(root, name), join(context, name));
 	const appDir = join(root, "apps", "home-pi");
 	for (const name of ["Dockerfile", "translations"])
@@ -55,6 +60,7 @@ export function stageHaosRoamApp(
 			!["node_modules", "dist", "data"].includes(basename(path)),
 	};
 	cpSync(join(root, "apps", "home-pi-roam"), context, options);
+	cpSync(join(root, ".npmrc"), join(context, ".npmrc"));
 	cpSync(join(root, "packages", "pi-roam-home-pi-profiles"), profiles, options);
 	if (!localProtocol) return;
 

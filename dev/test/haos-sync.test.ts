@@ -122,6 +122,7 @@ async function fakeVm(root: string) {
 	await put("package.json", '{"type":"module"}');
 	for (const file of [
 		"package-lock.json",
+		".npmrc",
 		".dockerignore",
 		"apps/home-pi/Dockerfile",
 	])

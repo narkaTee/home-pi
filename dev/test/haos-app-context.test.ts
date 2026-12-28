@@ -12,6 +12,9 @@ import { dirname, join } from "node:path";
 import { test } from "../../test-support/fixtures.js";
 import { stageHaosApp, stageHaosRoamApp } from "../helpers/haos-app-context.ts";
 
+const npmPolicy =
+	"min-release-age=2\nmin-release-age-exclude[]=@home-pi/*\nignore-scripts=true\n";
+
 test("HAOS staging includes the Supervisor build inputs but not local runtime data", async ({
 	tempDir: temp,
 }) => {
@@ -38,6 +41,7 @@ test("HAOS staging includes the Supervisor build inputs but not local runtime da
 		await mkdir(dirname(file), { recursive: true });
 		await writeFile(file, path);
 	}
+	await writeFile(join(root, ".npmrc"), npmPolicy);
 	const localManifest = 'version: "0.1.0"\nslug: home_pi\n';
 	const releaseManifest = `${localManifest}image: ghcr.io/narkatee/home-pi\n`;
 	await writeFile(join(root, "apps/home-pi/config.yaml"), releaseManifest);
@@ -46,6 +50,7 @@ test("HAOS staging includes the Supervisor build inputs but not local runtime da
 
 	assert.deepEqual((await readdir(context)).sort(), [
 		".dockerignore",
+		".npmrc",
 		"Dockerfile",
 		"apps",
 		"config.yaml",
@@ -54,6 +59,7 @@ test("HAOS staging includes the Supervisor build inputs but not local runtime da
 		"packages",
 		"translations",
 	]);
+	assert.equal(await readFile(join(context, ".npmrc"), "utf8"), npmPolicy);
 	assert.equal(
 		await readFile(join(context, "Dockerfile"), "utf8"),
 		"apps/home-pi/Dockerfile",
@@ -110,15 +116,18 @@ test("Roam staging copies the app and plugin without the npm workspace", async (
 		await mkdir(dirname(file), { recursive: true });
 		await writeFile(file, path);
 	}
+	await writeFile(join(root, ".npmrc"), npmPolicy);
 	await mkdir(context);
 	stageHaosRoamApp(root, context);
 
 	assert.deepEqual((await readdir(context)).sort(), [
+		".npmrc",
 		"Dockerfile",
 		"config.yaml",
 		"plugins",
 		"runtime",
 	]);
+	assert.equal(await readFile(join(context, ".npmrc"), "utf8"), npmPolicy);
 	for (const name of ["package.json", "plugin.json"])
 		assert.equal(
 			await readFile(join(context, "plugins", "profiles", name), "utf8"),
@@ -147,6 +156,7 @@ test("Roam dev staging uses the workspace protocol without a registry", async ({
 			private: true,
 			workspaces: ["packages/*"],
 		}),
+		".npmrc": npmPolicy,
 		"apps/home-pi-roam/Dockerfile": "",
 		[plugin]: manifest,
 		"packages/protocol/package.json": JSON.stringify({
@@ -171,7 +181,14 @@ test("Roam dev staging uses the workspace protocol without a registry", async ({
 	);
 	execFileSync(
 		"npm",
-		["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund"],
+		[
+			"install",
+			"--userconfig",
+			join(context, ".npmrc"),
+			"--offline",
+			"--no-audit",
+			"--no-fund",
+		],
 		{ cwd: staged },
 	);
 	const installed = join(staged, "node_modules", name);

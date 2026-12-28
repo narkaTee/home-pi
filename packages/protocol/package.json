@@ -33,8 +33,7 @@
 	"scripts": {
 		"generate": "node generate.mjs",
 		"check": "node generate.mjs --check",
-		"pretest": "npm run check",
-		"test": "node --test test/*.test.mjs"
+		"test": "npm run check && node --test test/*.test.mjs"
 	},
 	"devDependencies": {
 		"ajv": "8.20.0",
